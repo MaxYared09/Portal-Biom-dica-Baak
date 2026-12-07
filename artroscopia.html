@@ -1,0 +1,100 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Programación | Baak Integra</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous" defer></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jspdf@4.2.0/dist/jspdf.umd.min.js" integrity="sha384-QgylrxI5Yl5GgBcwJUoY+eXWrJ8Hdd2yCLHPCD/q90kMXcaRulJnwQ0U94saGFR1" crossorigin="anonymous"></script>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:24px;background:#f2f6fa;color:#18354d;font:15px/1.5 system-ui}header,article,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header,a,h2{color:#086d75}h1{font-size:clamp(24px,4vw,34px);margin-bottom:0}h2{font-size:18px}section,article,dialog{background:white;border:1px solid #d8e3ec;border-radius:14px;padding:20px;margin:14px auto}dialog{margin:auto;width:920px}dialog::backdrop{background:#10293dbb}.grid,.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}label{display:block;font-weight:600;font-size:14px}input,select,button,.btn{font:inherit;border:1px solid #bbcdd9;background:white;color:inherit;border-radius:8px;padding:10px}input:not([type=checkbox]),select{display:block;width:100%;margin-top:5px}button,.btn{cursor:pointer;font-weight:600;text-decoration:none}button:hover{background:#deeff0}.main{background:#086d75;color:white}.main:hover{background:#064f57}button:disabled{opacity:.45;cursor:default}.row{margin:12px 0;align-items:end}small{display:block;color:#48657b}aside{background:#fff1ce;padding:12px;border-radius:8px;margin:14px 0}iframe{width:100%;height:60vh;border:0}article{overflow-wrap:anywhere} [hidden]{display:none!important}
+</style>
+<header><b>BAAK INTEGRA &nbsp; / &nbsp; BIOMÉDICA</b><a href="index.html">Volver al portal</a></header>
+<h1>Programación de cirugías</h1>
+<aside>Piloto de Artroscopia · Usa únicamente datos ficticios. Instrumental provisional sin validar por Baak. Horario de Ciudad de México.</aside>
+<p id="statusMsg" role="status">Verificando acceso…</p>
+<div id="agenda" hidden><div class="actions"><h2>Agenda de Artroscopia</h2><button class="main" id="nuevo">+ Nueva programación</button></div><div id="lista"></div></div>
+<form hidden id="editor" autocomplete="off">
+<section><h2>01 · Datos generales</h2><label>Quién programa<input id="programa" readonly></label><p id="meta"></p><div class="grid" id="general"></div></section>
+<section><h2>02 · Procedimiento</h2><div class="grid" id="proc"><label>Línea quirúrgica<input readonly value="Artroscopia"></label></div></section>
+<section><h2>03 · Instrumental requerido</h2><p id="catalogo"></p><div id="kits"></div></section>
+<section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div><button type="button" id="add">+ Agregar material</button></div></section>
+<label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
+<p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
+<div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Vista previa del PDF</button></div></form>
+<dialog id="visor"><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental y el material. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
+<script>
+document.addEventListener('DOMContentLoaded',async()=>{
+const $=id=>document.getElementById(id), show=(id,b)=>$(id).hidden=!b, msg=t=>$('statusMsg').textContent=t;
+let db,user,records=[],current,url,busy=false;
+const fields={dia:'Fecha',hora:'Hora',hospital:'Hospital',paciente:'Paciente',doctor:'Doctor',instrumentista:'Instrumentista',circulante:'Circulante',region:'Región anatómica',lado:'Lateralidad',tipo:'Tipo de servicio',extra:'¿Requiere material adicional?'};
+const options={region:['Hombro','Rodilla','Pie','Mano','Tobillo'],lado:['Derecha','Izquierda','Bilateral'],tipo:['Programada','Urgencia'],extra:['Sí','No']};
+for(const [k,label] of Object.entries(fields)){
+const el=document.createElement('label');el.textContent=label;
+el.innerHTML+=options[k]?'<select required id="'+k+'"><option value="">Selecciona</option>'+options[k].map(x=>'<option>'+x+'</option>').join('')+'</select>':'<input maxlength="120" required id="'+k+'" type="'+({dia:'date',hora:'time'}[k]||'text')+'">';
+$(k==='extra'?'pregunta':options[k]?'proc':'general').append(el)}
+const stamp=t=>new Date(t).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}), fol=r=>'CX-'+r.folio.slice(0,12).toUpperCase(), locked=r=>r.confirmada&&Date.parse(r.fecha)-Date.now()<=43200000;
+function row(values=['','1','']){
+const el=document.createElement('div');el.className='row';
+el.innerHTML='<label>Descripción<input required maxlength="180"></label><label>Cantidad<input type="number" min="1" step="1" required></label><label>Observaciones<input maxlength="250"></label><button type="button">Eliminar</button>';
+el.querySelectorAll('input').forEach((x,i)=>x.value=values[i]||'');el.querySelector('button').onclick=()=>el.remove();$('rows').append(el)}
+$('add').onclick=()=>row();
+$('extra').onchange=()=>{let yes=$('extra').value==='Sí';show('material',yes);if(!yes)$('rows').replaceChildren();else if(!$('rows').children.length)row()};
+const catalogos={
+ Hombro:['Palpador artroscópico','Pinza de agarre','Pasador de sutura','Recuperador de sutura','Cortador de sutura'],
+ Rodilla:['Palpador meniscal','Pinza de agarre meniscal','Pinza de corte meniscal recta','Pinza de corte meniscal curva','Tijera artroscópica'],
+ Pie:['Óptica para pequeñas articulaciones','Minipalpador','Minipinza de agarre','Minipinza de corte'],
+ Mano:['Óptica para pequeñas articulaciones','Palpador fino','Minipinza de agarre','Microtijera artroscópica'],
+ Tobillo:['Óptica para tobillo','Palpador artroscópico','Pinza de agarre para tobillo','Pinza de corte para tobillo','Cureta artroscópica']
+};
+let region='';
+function selected(){return [...$('kits').children].filter(el=>el.querySelector('input').checked).map(el=>[el.dataset.item,el.querySelector('input[type=number]').value])}
+function drawKit(saved=[]){
+ region=$('region').value;
+ $('catalogo').textContent=region?region+' · Catálogo provisional para simulación. Marca las piezas y ajusta las cantidades.':'Selecciona una región anatómica.';
+ $('kits').replaceChildren();
+ for(const item of catalogos[region]||[]){
+ const el=document.createElement('div');el.dataset.item=item;
+ el.style.cssText='display:grid;grid-template-columns:1fr 90px;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #dae5ec';
+ el.innerHTML='<label><input type="checkbox"> </label><label>Cantidad<input type="number" min="1" step="1" required></label>';
+ el.firstChild.append(item);let [box,qty]=el.querySelectorAll('input'),old=saved.find(x=>x[0]===item);
+ box.checked=!!old;qty.value=old?.[1]??1;qty.disabled=!box.checked;box.onchange=()=>qty.disabled=!box.checked;$('kits').append(el)
+ }}
+$('region').onchange=()=>{if(selected().length&&!confirm('Cambiar de región borrará el instrumental seleccionado. ¿Continuar?')){$('region').value=region;return}drawKit()};
+function creador(r){return records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
+function edit(r){
+current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
+$('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
+(d.items||[]).forEach(row);$('extra').onchange();drawKit(d.instrumental);
+$('programa').value=creador(current);$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
+show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
+$('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
+function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();d.items=Array.from($('rows').children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));return d}
+function pdf(r,preview=false){
+if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
+const doc=new jspdf.jsPDF(),d=r.datos;let y=20;
+function line(t,size=11){doc.setFontSize(size);for(let s of doc.splitTextToSize(t,174)){if(y>278){doc.addPage();y=20}doc.text(s,17,y);y+=size*.55}}
+doc.setTextColor(8,109,117);line('BAAK INTEGRA   /   ARTROSCOPIA',16);line('PILOTO · SIN VALIDEZ OPERATIVA');doc.setTextColor(23,51,74);
+line(fol(r)+'   |   v'+r.version+'   |   '+(preview?'PENDIENTE DE CONFIRMACIÓN':r.confirmada?'CONFIRMADA':'BORRADOR'),13);
+line('Quién programa: '+creador(r),12);line('Responsable de esta versión: '+r.cuenta+'   |   '+stamp(r.registro)+' (CDMX)');y+=5;
+for(let k in fields){if(k==='extra'){line('Instrumental provisional · '+(d.region||'Sin región'),13);if(!d.instrumental?.length)line('Sin instrumental registrado');for(const [item,n] of d.instrumental||[])line(item+'   |   Cantidad: '+n);y+=4}line(fields[k]+': '+(d[k]||'—'))}
+d.items.forEach(([a,b,c],i)=>line((i+1)+'. '+a+'   |   Cantidad: '+b+'   |   '+c));if(r.motivo)line('Motivo: '+r.motivo);
+if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url;$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
+$('closePdf').onclick=()=>$('visor').close();$('ok').onchange=()=>$('save').disabled=!$('ok').checked;
+let reviewed;
+$('editor').onsubmit=e=>{e.preventDefault();let d=data();if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||d.items.some(i=>!i[0]))return alert('Completa los datos y el material adicional.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
+async function save(c){
+if(busy)return;let d=data(),m=$('motivo').value.trim();if(c&&(!$('ok').checked||reviewed!==JSON.stringify([d,$('motivo').value])))return alert('Vuelve a revisar el PDF.');
+busy=true;try{let {data:r,error}=await db.rpc('cx_guardar',{f:current.folio,v:current.version,d,c,m});if(error)throw error;$('visor').close();show('editor',false);await load();if(c)pdf(Array.isArray(r)?r[0]:r)}catch(e){alert(e.message)}finally{busy=false}}
+$('save').onclick=()=>save(true);$('draft').onclick=()=>save(false);
+function render(){
+$('lista').replaceChildren();let seen=new Set();
+for(let r of records){if(seen.has(r.folio))continue;seen.add(r.folio);
+let a=document.createElement('article'),title=document.createElement('div');title.textContent=fol(r)+' · '+(r.datos.dia||'Sin fecha')+' '+r.datos.hora+' · '+r.datos.hospital+' · '+r.datos.region;
+let sub=document.createElement('small');sub.textContent=!r.confirmada?'Borrador':locked(r)?'Confirmada · Bloqueada':'Confirmada · Editable hasta '+stamp(Date.parse(r.fecha)-43200000);title.append(sub);a.append(title);
+function btn(t,fn){let b=document.createElement('button');b.textContent=t;b.onclick=fn;a.append(b)}
+if(!locked(r))btn(r.confirmada?'Corregir':'Continuar',()=>edit(r));btn('PDF',()=>pdf(r));
+if(r.version>1){let h=document.createElement('details');h.innerHTML='<summary>Historial</summary>';for(let prev of records.filter(x=>x.folio===r.folio)){let b=document.createElement('button');b.textContent='v'+prev.version+' · '+stamp(prev.registro)+' · '+prev.cuenta+' · '+(prev.motivo||'Registro');b.onclick=()=>pdf(prev);h.append(b)}a.append(h)}
+$('lista').append(a)}
+if(!records.length)$('lista').textContent='Aún no hay programaciones de prueba.'}
+async function load(){const {data,error}=await db.from('cx_piloto').select('*').order('registro',{ascending:false});if(error)throw error;records=data;render();show('agenda',true)}
+try{db=supabase.createClient('https://iabapmeuipdglxjdwjnz.supabase.co','sb_publishable_0GcsKddGgeWWUBQ-ST21YQ_1K5_ANxR',{auth:{storageKey:'baak-portal-auth'}});user=(await db.auth.getUser()).data.user;
+if(!user||!(await db.from('portal_admin').select('user_id').eq('user_id',user.id).maybeSingle()).data)return msg('Vuelve al portal e inicia sesión con una cuenta administradora para acceder al piloto.');
+db.auth.onAuthStateChange((event,s)=>{if(!s||s.user.id!==user.id)location.reload()});msg('Sesión de '+user.email);await load();setInterval(render,30000)}catch(e){msg('No se pudo abrir la agenda. '+e.message)}
+});
+</script></html>
