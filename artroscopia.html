@@ -2,7 +2,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous" defer></script>
 <script defer src="https://cdn.jsdelivr.net/npm/jspdf@4.2.0/dist/jspdf.umd.min.js" integrity="sha384-QgylrxI5Yl5GgBcwJUoY+eXWrJ8Hdd2yCLHPCD/q90kMXcaRulJnwQ0U94saGFR1" crossorigin="anonymous"></script>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:24px;background:#f2f6fa;color:#18354d;font:15px/1.5 system-ui}header,article,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header,a,h2{color:#086d75}h1{font-size:clamp(24px,4vw,34px);margin-bottom:0}h2{font-size:18px}section,article,dialog{background:white;border:1px solid #d8e3ec;border-radius:14px;padding:20px;margin:14px auto}dialog{margin:auto;width:920px}dialog::backdrop{background:#10293dbb}.grid,.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}label{display:block;font-weight:600;font-size:14px}input,select,button,.btn{font:inherit;border:1px solid #bbcdd9;background:white;color:inherit;border-radius:8px;padding:10px}input:not([type=checkbox]),select{display:block;width:100%;margin-top:5px}button,.btn{cursor:pointer;font-weight:600;text-decoration:none}button:hover{background:#deeff0}.main{background:#086d75;color:white}.main:hover{background:#064f57}button:disabled{opacity:.45;cursor:default}.row{margin:12px 0;align-items:end}small{display:block;color:#48657b}aside{background:#fff1ce;padding:12px;border-radius:8px;margin:14px 0}iframe{width:100%;height:60vh;border:0}article{overflow-wrap:anywhere} [hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:24px;background:#f2f6fa;color:#18354d;font:15px/1.5 system-ui}header,article,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header,a,h2{color:#086d75}h1{font-size:clamp(24px,4vw,34px);margin-bottom:0}h2{font-size:18px}section,article,dialog{background:white;border:1px solid #d8e3ec;border-radius:14px;padding:20px;margin:14px auto}dialog{margin:auto;width:920px}dialog::backdrop{background:#10293dbb}.grid,.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px}label{display:block;font-weight:600;font-size:14px}input,select,button,.btn{font:inherit;border:1px solid #bbcdd9;background:white;color:inherit;border-radius:8px;padding:10px}input:not([type=checkbox]),select{display:block;width:100%;margin-top:5px}button,.btn{cursor:pointer;font-weight:600;text-decoration:none}button:hover{background:#deeff0}.main{background:#086d75;color:white}.main:hover{background:#064f57}button:disabled{opacity:.45;cursor:default}.row{margin:12px 0;align-items:end}small{display:block;color:#48657b}aside{background:#fff1ce;padding:12px;border-radius:8px;margin:14px 0}iframe{width:100%;height:65vh;border:0}article{overflow-wrap:anywhere} [hidden]{display:none!important}
 </style>
 <header><b>BAAK INTEGRA &nbsp; / &nbsp; BIOMÉDICA</b><a href="index.html">Volver al portal</a></header>
 <h1>Programación de cirugías</h1>
@@ -16,8 +16,8 @@
 <section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div><button type="button" id="add">+ Agregar material</button></div></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
-<div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Vista previa del PDF</button></div></form>
-<dialog id="visor"><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental y el material. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
+<div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Previsualizar PDF</button></div></form>
+<dialog id="visor"><strong id="pdfTitle"></strong><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental y el material. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
 <script>
 document.addEventListener('DOMContentLoaded',async()=>{
 const $=id=>document.getElementById(id), show=(id,b)=>$(id).hidden=!b, msg=t=>$('statusMsg').textContent=t;
@@ -67,14 +67,56 @@ $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('
 function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();d.items=Array.from($('rows').children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
-const doc=new jspdf.jsPDF(),d=r.datos;let y=20;
-function line(t,size=11){doc.setFontSize(size);for(let s of doc.splitTextToSize(t,174)){if(y>278){doc.addPage();y=20}doc.text(s,17,y);y+=size*.55}}
-doc.setTextColor(8,109,117);line('BAAK INTEGRA   /   ARTROSCOPIA',16);line('PILOTO · SIN VALIDEZ OPERATIVA');doc.setTextColor(23,51,74);
-line(fol(r)+'   |   v'+r.version+'   |   '+(preview?'PENDIENTE DE CONFIRMACIÓN':r.confirmada?'CONFIRMADA':'BORRADOR'),13);
-line('Quién programa: '+creador(r),12);line('Responsable de esta versión: '+r.cuenta+'   |   '+stamp(r.registro)+' (CDMX)');y+=5;
-for(let k in fields){if(k==='extra'){line('Instrumental provisional · '+(d.region||'Sin región'),13);if(!d.instrumental?.length)line('Sin instrumental registrado');for(const [item,n] of d.instrumental||[])line(item+'   |   Cantidad: '+n);y+=4}line(fields[k]+': '+(d[k]||'—'))}
-d.items.forEach(([a,b,c],i)=>line((i+1)+'. '+a+'   |   Cantidad: '+b+'   |   '+c));if(r.motivo)line('Motivo: '+r.motivo);
-if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url;$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
+const doc=new jspdf.jsPDF({format:'letter',unit:'mm'}),d=r.datos;
+const navy='#113453',blue='#006E99',pale='#E8F4FA',white='#FFFFFF',rule='#BED9E7';
+const version=String(r.version).padStart(2,'0'),original=records.find(x=>x.folio===r.folio&&x.version===1)||(r.version===1&&!preview?r:null);
+let y;
+function box(x,t,w,h,color){doc.setFillColor(color);doc.rect(x,t,w,h,'F')}
+function font(size,b){doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(size)}
+function label(v,x,t,size=9,b=false,color=navy,align='left'){font(size,b);doc.setTextColor(color);doc.text(String(v),x,t,{align})}
+function wrap(v,w,b=false){font(9,b);return doc.splitTextToSize(String(v||'—'),w-6)}
+function page(){
+box(11,10,194,1.3,blue);label('baak',11,22,19,true);label('integra',28,22,19,true,blue);
+label('I N G E N I E R Í A   B I O M É D I C A',11,29,7,true);
+label('P R O G R A M A C I Ó N   D E   C I R U G Í A',125,20,9,true);
+label(fol(r),125,28,10,true,'#BE2530');label('Versión '+version,202,28,8,true,navy,'right');y=34}
+function room(h){if(y+h>256){doc.addPage();page();return true}return false}
+function band(title){box(11,y,194,8,blue);label(title,15,y+5.5,9,true,white);y+=8}
+page();
+const meta=[['QUIÉN PROGRAMA',creador(r),88],['REGISTRO ORIGINAL',original?stamp(original.registro):preview&&r.version===1?'Al guardar':'Sin registro disponible',60],['ESTADO',preview?'Pendiente de confirmación':r.confirmada?'Confirmada':'Borrador',46]];
+const mh=11+4*Math.max(...meta.map(([,v,w])=>wrap(v,w,true).length));
+box(11,y,194,mh,pale);let mx=11;
+for(const [k,v,w] of meta){label(k,mx+3,y+5,7,true,blue);wrap(v,w,true).forEach((s,i)=>label(s,mx+3,y+10+i*4,9,true));mx+=w}
+y+=mh+4;
+band('Datos de la cirugía');
+for(const [k,v,l,u] of [['Hospital',d.hospital,'Fecha',d.dia?.split('-').reverse().join('/')],['Paciente',d.paciente,'Hora CDMX',d.hora&&d.hora+' h'],['Médico',d.doctor,'Servicio',d.tipo],['Procedimiento',d.region?'Artroscopia de '+d.region.toLowerCase():'Artroscopia','Lateralidad',d.lado],['Instrumentista',d.instrumentista,'Circulante',d.circulante]]){
+const a=wrap(v,83),b=wrap(u,46,true),h=4.5+4*Math.max(a.length,b.length);
+if(room(h))band('Datos de la cirugía (continuación)');
+box(11,y,32,h,pale);box(126,y,33,h,pale);label(k,14,y+5.6,8,true,blue);label(l,129,y+5.6,8,true,blue);
+a.forEach((s,i)=>label(s,46,y+5.6+i*4));b.forEach((s,i)=>label(s,162,y+5.6+i*4,9,true));y+=h;box(11,y,194,.2,rule)}
+function table(title,rows,empty){
+function head(){band(title);box(11,y,194,7,pale);['N.º','Descripción','Observaciones','Cant.','Revisado'].forEach((s,i)=>label(s,[14,29,117,165,184][i],y+4.8,8,true,blue));y+=7}
+y+=5;room(25);head();
+if(!rows.length){label(empty,15,y+5.5);y+=9}
+rows.forEach(([name,n,note],i)=>{
+const a=wrap(name,88),b=wrap(note,48),c=wrap(n,21,true),h=4.5+4*Math.max(a.length,b.length,c.length);
+if(room(h))head();
+label(String(i+1).padStart(2,'0'),15,y+5.5,8);
+a.forEach((s,j)=>label(s,29,y+5.5+j*4));b.forEach((s,j)=>label(s,117,y+5.5+j*4));c.forEach((s,j)=>label(s,170,y+5.5+j*4,9,true,navy,'center'));
+doc.setDrawColor(navy);doc.rect(190,y+2.2,3.8,3.8);y+=h;box(11,y,194,.2,rule)})}
+const kit=d.instrumental||[],items=d.items||[],sum=rows=>rows.reduce((s,x)=>s+Number(x[1]||0),0);
+table('Instrumental solicitado',kit,'Sin instrumental registrado');
+table('Material adicional',items,d.extra==='No'?'No solicitado':'Sin material registrado');
+const notes=wrap('Versión '+version+(preview?' en revisión por ':' registrada por ')+r.cuenta+' · '+stamp(r.registro)+' (CDMX)'+(r.motivo?'\nMotivo del cambio: '+r.motivo:''),194);
+y+=4;room(45+4*notes.length);
+box(11,y,194,10,navy);['Total de piezas','Instrumental  '+sum(kit),'Adicional  '+sum(items),'Total  '+(sum(kit)+sum(items))].forEach((s,i)=>label(s,[15,87,127,174][i],y+6.5,9,true,white));y+=18;
+label('Control de cambios',11,y,9,true,blue);
+for(const s of notes){room(5);y+=4.5;label(s,11,y,8)}
+room(22);y=Math.max(248,y+16);
+['Preparó','Verificó','Fecha y hora de revisión'].forEach((s,i)=>{let x=11+i*68;box(x,y,58,.3,navy);label(s,x,y+5,8,true)});
+const pages=doc.getNumberOfPages();
+for(let i=1;i<=pages;i++){doc.setPage(i);box(11,261,194,.4,blue);label((preview?'VISTA PREVIA  /  ':'')+'PILOTO  /  SIN VALIDEZ OPERATIVA',11,267,8,true,blue);label(i+' de '+pages,204,267,8,false,navy,'right')}
+$('pdfTitle').textContent=(preview?'Vista previa · Sin guardar':'Programación · '+(r.confirmada?'Confirmada':'Borrador'))+' · '+fol(r)+' · v'+version;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url+'#view=FitH';$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
 $('closePdf').onclick=()=>$('visor').close();$('ok').onchange=()=>$('save').disabled=!$('ok').checked;
 let reviewed;
 $('editor').onsubmit=e=>{e.preventDefault();let d=data();if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||d.items.some(i=>!i[0]))return alert('Completa los datos y el material adicional.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
@@ -88,7 +130,7 @@ for(let r of records){if(seen.has(r.folio))continue;seen.add(r.folio);
 let a=document.createElement('article'),title=document.createElement('div');title.textContent=fol(r)+' · '+(r.datos.dia||'Sin fecha')+' '+r.datos.hora+' · '+r.datos.hospital+' · '+r.datos.region;
 let sub=document.createElement('small');sub.textContent=!r.confirmada?'Borrador':locked(r)?'Confirmada · Bloqueada':'Confirmada · Editable hasta '+stamp(Date.parse(r.fecha)-43200000);title.append(sub);a.append(title);
 function btn(t,fn){let b=document.createElement('button');b.textContent=t;b.onclick=fn;a.append(b)}
-if(!locked(r))btn(r.confirmada?'Corregir':'Continuar',()=>edit(r));btn('PDF',()=>pdf(r));
+if(!locked(r))btn(r.confirmada?'Corregir':'Continuar',()=>edit(r));btn('Previsualizar PDF',()=>pdf(r));
 if(r.version>1){let h=document.createElement('details');h.innerHTML='<summary>Historial</summary>';for(let prev of records.filter(x=>x.folio===r.folio)){let b=document.createElement('button');b.textContent='v'+prev.version+' · '+stamp(prev.registro)+' · '+prev.cuenta+' · '+(prev.motivo||'Registro');b.onclick=()=>pdf(prev);h.append(b)}a.append(h)}
 $('lista').append(a)}
 if(!records.length)$('lista').textContent='Aún no hay programaciones de prueba.'}
