@@ -10,7 +10,7 @@
 <p id="statusMsg" role="status">Verificando acceso…</p>
 <div id="agenda" hidden><div class="actions"><h2>Agenda de Artroscopia</h2><button class="main" id="nuevo">+ Nueva programación</button></div><div id="lista"></div></div>
 <form hidden id="editor" autocomplete="off">
-<section><h2>01 · Datos generales</h2><p id="meta"></p><div class="grid" id="general"></div></section>
+<section><h2>01 · Datos generales</h2><label>Quién programa<input id="programa" readonly></label><p id="meta"></p><div class="grid" id="general"></div></section>
 <section><h2>02 · Procedimiento</h2><div class="grid" id="proc"><label>Línea quirúrgica<input readonly value="Artroscopia"></label></div></section>
 <section><h2>03 · Instrumental requerido</h2><p id="catalogo"></p><div id="kits"></div></section>
 <section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div><button type="button" id="add">+ Agregar material</button></div></section>
@@ -56,11 +56,12 @@ function drawKit(saved=[]){
  box.checked=!!old;qty.value=old?.[1]??1;qty.disabled=!box.checked;box.onchange=()=>qty.disabled=!box.checked;$('kits').append(el)
  }}
 $('region').onchange=()=>{if(selected().length&&!confirm('Cambiar de región borrará el instrumental seleccionado. ¿Continuar?')){$('region').value=region;return}drawKit()};
+function creador(r){return records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
 function edit(r){
 current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
 $('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
 (d.items||[]).forEach(row);$('extra').onchange();drawKit(d.instrumental);
-$('meta').textContent=fol(current)+' · '+user.email+' · '+(r?stamp(r.registro):'Registro automático al guardar');
+$('programa').value=creador(current);$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
 function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();d.items=Array.from($('rows').children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));return d}
@@ -70,7 +71,7 @@ const doc=new jspdf.jsPDF(),d=r.datos;let y=20;
 function line(t,size=11){doc.setFontSize(size);for(let s of doc.splitTextToSize(t,174)){if(y>278){doc.addPage();y=20}doc.text(s,17,y);y+=size*.55}}
 doc.setTextColor(8,109,117);line('BAAK INTEGRA   /   ARTROSCOPIA',16);line('PILOTO · SIN VALIDEZ OPERATIVA');doc.setTextColor(23,51,74);
 line(fol(r)+'   |   v'+r.version+'   |   '+(preview?'PENDIENTE DE CONFIRMACIÓN':r.confirmada?'CONFIRMADA':'BORRADOR'),13);
-line('Responsable: '+r.cuenta+'   |   '+stamp(r.registro)+' (CDMX)');y+=5;
+line('Quién programa: '+creador(r),12);line('Responsable de esta versión: '+r.cuenta+'   |   '+stamp(r.registro)+' (CDMX)');y+=5;
 for(let k in fields){if(k==='extra'){line('Instrumental provisional · '+(d.region||'Sin región'),13);if(!d.instrumental?.length)line('Sin instrumental registrado');for(const [item,n] of d.instrumental||[])line(item+'   |   Cantidad: '+n);y+=4}line(fields[k]+': '+(d[k]||'—'))}
 d.items.forEach(([a,b,c],i)=>line((i+1)+'. '+a+'   |   Cantidad: '+b+'   |   '+c));if(r.motivo)line('Motivo: '+r.motivo);
 if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url;$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
