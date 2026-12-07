@@ -6,18 +6,18 @@
 </style>
 <header><b>BAAK INTEGRA &nbsp; / &nbsp; BIOMÉDICA</b><a href="index.html">Volver al portal</a></header>
 <h1>Programación de cirugías</h1>
-<aside>Piloto de Artroscopia · Usa únicamente datos ficticios. El catálogo de instrumental está pendiente. Horario de Ciudad de México.</aside>
+<aside>Piloto de Artroscopia · Usa únicamente datos ficticios. Instrumental provisional sin validar por Baak. Horario de Ciudad de México.</aside>
 <p id="statusMsg" role="status">Verificando acceso…</p>
 <div id="agenda" hidden><div class="actions"><h2>Agenda de Artroscopia</h2><button class="main" id="nuevo">+ Nueva programación</button></div><div id="lista"></div></div>
 <form hidden id="editor" autocomplete="off">
 <section><h2>01 · Datos generales</h2><p id="meta"></p><div class="grid" id="general"></div></section>
 <section><h2>02 · Procedimiento</h2><div class="grid" id="proc"><label>Línea quirúrgica<input readonly value="Artroscopia"></label></div></section>
-<section><h2>03 · Instrumental requerido</h2><p id="catalogo"></p></section>
+<section><h2>03 · Instrumental requerido</h2><p id="catalogo"></p><div id="kits"></div></section>
 <section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div><button type="button" id="add">+ Agregar material</button></div></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
 <div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Vista previa del PDF</button></div></form>
-<dialog id="visor"><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad y el material. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
+<dialog id="visor"><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental y el material. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
 <script>
 document.addEventListener('DOMContentLoaded',async()=>{
 const $=id=>document.getElementById(id), show=(id,b)=>$(id).hidden=!b, msg=t=>$('statusMsg').textContent=t;
@@ -35,15 +35,35 @@ el.innerHTML='<label>Descripción<input required maxlength="180"></label><label>
 el.querySelectorAll('input').forEach((x,i)=>x.value=values[i]||'');el.querySelector('button').onclick=()=>el.remove();$('rows').append(el)}
 $('add').onclick=()=>row();
 $('extra').onchange=()=>{let yes=$('extra').value==='Sí';show('material',yes);if(!yes)$('rows').replaceChildren();else if(!$('rows').children.length)row()};
-$('region').onchange=()=>$('catalogo').textContent=$('region').value?$('region').value+' · Catálogo pendiente de integrar.':'Selecciona una región anatómica.';
+const catalogos={
+ Hombro:['Palpador artroscópico','Pinza de agarre','Pasador de sutura','Recuperador de sutura','Cortador de sutura'],
+ Rodilla:['Palpador meniscal','Pinza de agarre meniscal','Pinza de corte meniscal recta','Pinza de corte meniscal curva','Tijera artroscópica'],
+ Pie:['Óptica para pequeñas articulaciones','Minipalpador','Minipinza de agarre','Minipinza de corte'],
+ Mano:['Óptica para pequeñas articulaciones','Palpador fino','Minipinza de agarre','Microtijera artroscópica'],
+ Tobillo:['Óptica para tobillo','Palpador artroscópico','Pinza de agarre para tobillo','Pinza de corte para tobillo','Cureta artroscópica']
+};
+let region='';
+function selected(){return [...$('kits').children].filter(el=>el.querySelector('input').checked).map(el=>[el.dataset.item,el.querySelector('input[type=number]').value])}
+function drawKit(saved=[]){
+ region=$('region').value;
+ $('catalogo').textContent=region?region+' · Catálogo provisional para simulación. Marca las piezas y ajusta las cantidades.':'Selecciona una región anatómica.';
+ $('kits').replaceChildren();
+ for(const item of catalogos[region]||[]){
+ const el=document.createElement('div');el.dataset.item=item;
+ el.style.cssText='display:grid;grid-template-columns:1fr 90px;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #dae5ec';
+ el.innerHTML='<label><input type="checkbox"> </label><label>Cantidad<input type="number" min="1" step="1" required></label>';
+ el.firstChild.append(item);let [box,qty]=el.querySelectorAll('input'),old=saved.find(x=>x[0]===item);
+ box.checked=!!old;qty.value=old?.[1]??1;qty.disabled=!box.checked;box.onchange=()=>qty.disabled=!box.checked;$('kits').append(el)
+ }}
+$('region').onchange=()=>{if(selected().length&&!confirm('Cambiar de región borrará el instrumental seleccionado. ¿Continuar?')){$('region').value=region;return}drawKit()};
 function edit(r){
 current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
 $('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
-(d.items||[]).forEach(row);$('extra').onchange();$('region').onchange();
+(d.items||[]).forEach(row);$('extra').onchange();drawKit(d.instrumental);
 $('meta').textContent=fol(current)+' · '+user.email+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
-function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.items=Array.from($('rows').children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));return d}
+function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();d.items=Array.from($('rows').children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
 const doc=new jspdf.jsPDF(),d=r.datos;let y=20;
@@ -51,7 +71,7 @@ function line(t,size=11){doc.setFontSize(size);for(let s of doc.splitTextToSize(
 doc.setTextColor(8,109,117);line('BAAK INTEGRA   /   ARTROSCOPIA',16);line('PILOTO · SIN VALIDEZ OPERATIVA');doc.setTextColor(23,51,74);
 line(fol(r)+'   |   v'+r.version+'   |   '+(preview?'PENDIENTE DE CONFIRMACIÓN':r.confirmada?'CONFIRMADA':'BORRADOR'),13);
 line('Responsable: '+r.cuenta+'   |   '+stamp(r.registro)+' (CDMX)');y+=5;
-for(let k in fields){if(k==='extra')line('Instrumental: catálogo pendiente para '+(d.region||'seleccionar'));line(fields[k]+': '+(d[k]||'—'))}
+for(let k in fields){if(k==='extra'){line('Instrumental provisional · '+(d.region||'Sin región'),13);if(!d.instrumental?.length)line('Sin instrumental registrado');for(const [item,n] of d.instrumental||[])line(item+'   |   Cantidad: '+n);y+=4}line(fields[k]+': '+(d[k]||'—'))}
 d.items.forEach(([a,b,c],i)=>line((i+1)+'. '+a+'   |   Cantidad: '+b+'   |   '+c));if(r.motivo)line('Motivo: '+r.motivo);
 if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url;$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
 $('closePdf').onclick=()=>$('visor').close();$('ok').onchange=()=>$('save').disabled=!$('ok').checked;
