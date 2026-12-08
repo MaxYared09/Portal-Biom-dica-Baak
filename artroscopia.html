@@ -14,27 +14,30 @@
 <section><h2>02 · Procedimiento</h2><div class="grid" id="proc"><label>Línea quirúrgica<input readonly value="Artroscopia"></label></div></section>
 <section><h2>03 · Instrumental requerido</h2><p id="catalogo"></p><div id="kits"></div></section>
 <section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div><button type="button" id="add">+ Agregar material</button></div></section>
+<section><h2>05 · Consumibles</h2><div id="pregCons"></div><div id="consPanel" hidden><div id="consRows"></div><button type="button" id="addCons">+ Agregar consumible</button></div></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
 <div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Previsualizar PDF</button></div></form>
-<dialog id="visor"><strong id="pdfTitle"></strong><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental y el material. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
+<dialog id="visor"><strong id="pdfTitle"></strong><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental, el material y los consumibles. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
 <script>
 document.addEventListener('DOMContentLoaded',async()=>{
 const $=id=>document.getElementById(id), show=(id,b)=>$(id).hidden=!b, msg=t=>$('statusMsg').textContent=t;
 let db,user,records=[],current,url,busy=false;
-const fields={dia:'Fecha',hora:'Hora',hospital:'Hospital',paciente:'Paciente',doctor:'Doctor',instrumentista:'Instrumentista',circulante:'Circulante',region:'Región anatómica',lado:'Lateralidad',tipo:'Tipo de servicio',extra:'¿Requiere material adicional?'};
-const options={region:['Hombro','Rodilla','Pie','Mano','Tobillo'],lado:['Derecha','Izquierda','Bilateral'],tipo:['Programada','Urgencia'],extra:['Sí','No']};
+const fields={dia:'Fecha',hora:'Hora',hospital:'Hospital',paciente:'Paciente',doctor:'Doctor',instrumentista:'Instrumentista',circulante:'Circulante',region:'Región anatómica',lado:'Lateralidad',tipo:'Tipo de servicio',requiereCons:'¿Requiere consumibles?',extra:'¿Requiere material adicional?'};
+const options={region:['Hombro','Rodilla','Pie','Mano','Tobillo'],lado:['Derecha','Izquierda','Bilateral'],tipo:['Programada','Urgencia'],requiereCons:['Sí','No'],extra:['Sí','No']};
 for(const [k,label] of Object.entries(fields)){
 const el=document.createElement('label');el.textContent=label;
 el.innerHTML+=options[k]?'<select required id="'+k+'"><option value="">Selecciona</option>'+options[k].map(x=>'<option>'+x+'</option>').join('')+'</select>':'<input maxlength="120" required id="'+k+'" type="'+({dia:'date',hora:'time'}[k]||'text')+'">';
-$(k==='extra'?'pregunta':options[k]?'proc':'general').append(el)}
+$(k==='requiereCons'?'pregCons':k==='extra'?'pregunta':options[k]?'proc':'general').append(el)}
 const stamp=t=>new Date(t).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}), fol=r=>'CX-'+r.folio.slice(0,12).toUpperCase(), locked=r=>r.confirmada&&Date.parse(r.fecha)-Date.now()<=43200000;
-function row(values=['','1','']){
+function row(values=['','1',''],target='rows'){
 const el=document.createElement('div');el.className='row';
 el.innerHTML='<label>Descripción<input required maxlength="180"></label><label>Cantidad<input type="number" min="1" step="1" required></label><label>Observaciones<input maxlength="250"></label><button type="button">Eliminar</button>';
-el.querySelectorAll('input').forEach((x,i)=>x.value=values[i]||'');el.querySelector('button').onclick=()=>el.remove();$('rows').append(el)}
-$('add').onclick=()=>row();
-$('extra').onchange=()=>{let yes=$('extra').value==='Sí';show('material',yes);if(!yes)$('rows').replaceChildren();else if(!$('rows').children.length)row()};
+el.querySelectorAll('input').forEach((x,i)=>x.value=values[i]||'');el.querySelector('button').onclick=()=>el.remove();$(target).append(el)}
+for(const [field,panel,target,add] of [['extra','material','rows','add'],['requiereCons','consPanel','consRows','addCons']]){
+ $(add).onclick=()=>row(undefined,target);
+ $(field).onchange=()=>{const yes=$(field).value==='Sí';show(panel,yes);if(!yes)$(target).replaceChildren();else if(!$(target).children.length)row(undefined,target)};
+}
 const catalogos={
  Hombro:['Palpador artroscópico','Pinza de agarre','Pasador de sutura','Recuperador de sutura','Cortador de sutura'],
  Rodilla:['Palpador meniscal','Pinza de agarre meniscal','Pinza de corte meniscal recta','Pinza de corte meniscal curva','Tijera artroscópica'],
@@ -60,11 +63,14 @@ function creador(r){return records.find(x=>x.folio===r.folio&&x.version===1)?.cu
 function edit(r){
 current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
 $('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
-(d.items||[]).forEach(row);$('extra').onchange();drawKit(d.instrumental);
+$('consRows').replaceChildren();
+(d.consumibles||[]).forEach(v=>row(v,'consRows'));
+$('requiereCons').onchange();
+(d.items||[]).forEach(v=>row(v));$('extra').onchange();drawKit(d.instrumental);
 $('programa').value=creador(current);$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
-function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();d.items=Array.from($('rows').children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));return d}
+function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const readRows=id=>Array.from($(id).children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));d.items=readRows('rows');d.consumibles=readRows('consRows');return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
 const doc=new jspdf.jsPDF({format:'letter',unit:'mm'}),d=r.datos;
@@ -104,12 +110,13 @@ if(room(h))head();
 label(String(i+1).padStart(2,'0'),15,y+5.5,8);
 a.forEach((s,j)=>label(s,29,y+5.5+j*4));b.forEach((s,j)=>label(s,117,y+5.5+j*4));c.forEach((s,j)=>label(s,170,y+5.5+j*4,9,true,navy,'center'));
 doc.setDrawColor(navy);doc.rect(190,y+2.2,3.8,3.8);y+=h;box(11,y,194,.2,rule)})}
-const kit=d.instrumental||[],items=d.items||[],sum=rows=>rows.reduce((s,x)=>s+Number(x[1]||0),0);
+const kit=d.instrumental||[],items=d.items||[],cons=d.consumibles||[],sum=rows=>rows.reduce((s,x)=>s+Number(x[1]||0),0);
 table('Instrumental solicitado',kit,'Sin instrumental registrado');
 table('Material adicional',items,d.extra==='No'?'No solicitado':'Sin material registrado');
+if(d.requiereCons||cons.length)table('Consumibles',cons,d.requiereCons==='No'?'No solicitados':'Sin consumibles registrados');
 const notes=wrap('Versión '+version+(preview?' en revisión por ':' registrada por ')+r.cuenta+' · '+stamp(r.registro)+' (CDMX)'+(r.motivo?'\nMotivo del cambio: '+r.motivo:''),194);
 y+=4;room(45+4*notes.length);
-box(11,y,194,10,navy);['Total de piezas','Instrumental  '+sum(kit),'Adicional  '+sum(items),'Total  '+(sum(kit)+sum(items))].forEach((s,i)=>label(s,[15,87,127,174][i],y+6.5,9,true,white));y+=18;
+box(11,y,194,10,navy);['Total de piezas','Instrumental  '+sum(kit),'Adicional  '+sum(items),d.requiereCons||cons.length?'Consumibles  '+sum(cons):'','Total  '+(sum(kit)+sum(items)+sum(cons))].forEach((s,i)=>label(s,[15,51,94,130,177][i],y+6.5,9,true,white));y+=18;
 label('Control de cambios',11,y,9,true,blue);
 for(const s of notes){room(5);y+=4.5;label(s,11,y,8)}
 room(22);y=Math.max(248,y+16);
@@ -119,7 +126,7 @@ for(let i=1;i<=pages;i++){doc.setPage(i);box(11,261,194,.4,blue);label((preview?
 $('pdfTitle').textContent=(preview?'Vista previa · Sin guardar':'Programación · '+(r.confirmada?'Confirmada':'Borrador'))+' · '+fol(r)+' · v'+version;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url+'#view=FitH';$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
 $('closePdf').onclick=()=>$('visor').close();$('ok').onchange=()=>$('save').disabled=!$('ok').checked;
 let reviewed;
-$('editor').onsubmit=e=>{e.preventDefault();let d=data();if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||d.items.some(i=>!i[0]))return alert('Completa los datos y el material adicional.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
+$('editor').onsubmit=e=>{e.preventDefault();let d=data();if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||(d.requiereCons==='Sí'&&!d.consumibles.length)||[...d.items,...d.consumibles].some(i=>!i[0]))return alert('Completa los datos, el material adicional y los consumibles.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
 async function save(c){
 if(busy)return;let d=data(),m=$('motivo').value.trim();if(c&&(!$('ok').checked||reviewed!==JSON.stringify([d,$('motivo').value])))return alert('Vuelve a revisar el PDF.');
 busy=true;try{let {data:r,error}=await db.rpc('cx_guardar',{f:current.folio,v:current.version,d,c,m});if(error)throw error;$('visor').close();show('editor',false);await load();if(c)pdf(Array.isArray(r)?r[0]:r)}catch(e){alert(e.message)}finally{busy=false}}
