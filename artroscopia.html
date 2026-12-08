@@ -32,6 +32,10 @@
 <label>Cantidad<input id="qtyTendon" disabled required type="number" min="1" step="1" value="1"></label>
 <label>Observaciones<input id="notaTendon" disabled maxlength="250"></label></div>
 </div></section>
+<section><h2>Comentarios de la cirugía</h2>
+<label for="comentarioCx">Indicaciones o solicitudes extra (opcional)</label>
+<textarea id="comentarioCx" rows="4" maxlength="1500" style="display:block;width:100%;margin-top:8px;padding:12px;border:1px solid #a8becb;border-radius:8px;font:inherit;color:inherit;resize:vertical" placeholder="Ej. Entregar el material en recepción y avisar al instrumentista."></textarea>
+<small>El comentario aparecerá en el PDF de la programación.</small></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
 <div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Previsualizar PDF</button></div></form>
@@ -217,7 +221,7 @@ $('region').onchange=()=>{if((selected().length||$('lig').value==='Sí')&&!confi
 function creador(r){return records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
 function edit(r){
 current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
-$('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
+$('editor').reset();$('comentarioCx').value=d.comentarioCx||'';$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
 $('consRows').replaceChildren();
 mostrarMaterial(d.consumibles,true);
 mostrarMaterial(d.items);drawKit(d.instrumental,d.marcaTorre,d);
@@ -233,7 +237,7 @@ function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrument
  d.charolaLig=$('tray').value;d.cantLig=$('trayQty').value;d.notaLig=$('trayNote').value.trim();
  for(const key of Object.keys(catalogoLig))d[key]=leerMaterial(key);
  }}
- return d}
+ d.comentarioCx=$('comentarioCx').value.trim();return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
 const doc=new jspdf.jsPDF({format:'letter',unit:'mm'}),d=r.datos;
@@ -294,6 +298,17 @@ if(d.region==='Rodilla'&&d.requiereLig==='Sí'){
 const notes=wrap('Versión '+version+(preview?' en revisión por ':' registrada por ')+r.cuenta+' · '+stamp(r.registro)+' (CDMX)'+(r.motivo?'\nMotivo del cambio: '+r.motivo:''),194);
 y+=4;room(45+4*notes.length);
 box(11,y,194,10,navy);['Total de piezas','Instrumental  '+sum(kit),'Adicional  '+(sum(items)+sets),d.requiereCons||cons.length||pernos?'Consumibles  '+(sum(cons)+pernos):'','Total  '+(sum(kit)+sum(items)+sum(cons)+sets+pernos)].forEach((s,i)=>label(s,[15,51,94,130,177][i],y+6.5,9,true,white));y+=18;
+if(d.comentarioCx?.trim()){
+ const lines=wrap(d.comentarioCx.trim(),194);
+ room(8+Math.min(lines.length,48)*4.5);
+ band('Comentarios de la cirugía');
+ for(const line of lines){
+  if(room(6))band('Comentarios de la cirugía (continuación)');
+  y+=4.5;label(line,14,y,9);
+ }
+ y+=8;
+ if(room(30+notes.length*4.5))y+=5;
+}
 label('Control de cambios',11,y,9,true,blue);
 for(const s of notes){room(5);y+=4.5;label(s,11,y,8)}
 room(22);y=Math.max(248,y+16);
