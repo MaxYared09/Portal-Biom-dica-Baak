@@ -94,7 +94,8 @@ const catalogos={
 };
 let region='';
 function selected(){return [...$('kits').querySelectorAll('[data-item]')].filter(el=>el.querySelector('input').checked).map(el=>[el.dataset.item,el.querySelector('input[type=number]').value])}
-function drawKit(saved=[]){
+const torre4K='Torre de artroscopia 4K';
+function drawKit(saved=[],marca=''){
  region=$('region').value;
  $('catalogo').textContent=region==='Rodilla'?'Rodilla · Selecciona el equipo y las referencias del BOM. Ajusta la cantidad de cada selección.':region?region+' · Catálogo provisional para simulación. Marca las piezas y ajusta las cantidades.':'Selecciona una región anatómica.';
  $('kits').replaceChildren();
@@ -114,7 +115,14 @@ function drawKit(saved=[]){
  const code=document.createElement('strong');code.textContent=item.split(' · ')[0];code.style.color='#086d75';
  el.firstChild.append(code,item.slice(code.textContent.length));
  }else el.firstChild.append(item);let [box,qty]=el.querySelectorAll('input'),old=saved.find(x=>x[0]===item);
- box.checked=!!old;qty.value=old?.[1]??1;qty.disabled=!box.checked;box.onchange=()=>qty.disabled=!box.checked;$('kits').append(el)
+ box.checked=!!old;qty.value=old?.[1]??1;let brand;
+ if(region==='Rodilla'&&item===torre4K){
+  const label=document.createElement('label');label.style.gridColumn='1 / -1';
+  label.innerHTML='<span>Marca de la torre 4K</span><select id="marcaTorre" required><option value="">Selecciona la marca</option><option>Shrek Medical</option><option>Bojin Medical</option></select>';
+  brand=label.querySelector('select');brand.value=marca||'';el.append(label);
+ }
+ box.onchange=()=>{qty.disabled=!box.checked;if(brand){brand.disabled=!box.checked;brand.parentElement.hidden=!box.checked;if(!box.checked)brand.value=''}};
+ box.onchange();$('kits').append(el)
  }}
 $('region').onchange=()=>{if(selected().length&&!confirm('Cambiar de región borrará el instrumental seleccionado. ¿Continuar?')){$('region').value=region;return}drawKit()};
 function creador(r){return records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
@@ -124,11 +132,11 @@ $('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d
 $('consRows').replaceChildren();
 (d.consumibles||[]).forEach(v=>row(v,'consRows'));
 $('requiereCons').onchange();
-(d.items||[]).forEach(v=>row(v));$('extra').onchange();drawKit(d.instrumental);
+(d.items||[]).forEach(v=>row(v));$('extra').onchange();drawKit(d.instrumental,d.marcaTorre);
 $('programa').value=creador(current);$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
-function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const readRows=id=>Array.from($(id).children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));d.items=readRows('rows');d.consumibles=readRows('consRows');return d}
+function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const brand=$('marcaTorre');if(brand&&!brand.disabled)d.marcaTorre=brand.value;const readRows=id=>Array.from($(id).children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));d.items=readRows('rows');d.consumibles=readRows('consRows');return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
 const doc=new jspdf.jsPDF({format:'letter',unit:'mm'}),d=r.datos;
@@ -170,7 +178,7 @@ a.forEach((s,j)=>label(s,29,y+5.5+j*4));b.forEach((s,j)=>label(s,117,y+5.5+j*4))
 doc.setDrawColor(navy);doc.rect(190,y+2.2,3.8,3.8);y+=h;box(11,y,194,.2,rule)})}
 const kit=d.instrumental||[],items=d.items||[],cons=d.consumibles||[],sum=rows=>rows.reduce((s,x)=>s+Number(x[1]||0),0);
 if(d.region==='Rodilla'&&kit.some(([v])=>grupoRodilla.has(v))){
- table('Instrumental y equipo médico · BOM de rodilla',kit.map(([v,n])=>[v,n,grupoRodilla.get(v)||'Selección anterior']),'',true);
+ table('Instrumental y equipo médico · BOM de rodilla',kit.map(([v,n])=>[v===torre4K&&d.marcaTorre?v+" · "+d.marcaTorre:v,n,grupoRodilla.get(v)||'Selección anterior']),'',true);
 }else table('Instrumental solicitado',kit,'Sin instrumental registrado');
 table('Material adicional',items,d.extra==='No'?'No solicitado':'Sin material registrado');
 if(d.requiereCons||cons.length)table('Consumibles',cons,d.requiereCons==='No'?'No solicitados':'Sin consumibles registrados');
