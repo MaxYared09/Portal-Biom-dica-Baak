@@ -25,6 +25,12 @@
 <h3>Consumibles · Tornillos de titanio</h3><div id="titanio"></div>
 <h3>Consumibles · Tornillos de PEEK</h3><div id="peek"></div>
 <h3>Consumibles · BioFiber y accesorios</h3><div id="biofiber"></div>
+<h3>Consumibles · Tendón</h3>
+<label>¿Requiere tendón?<select required disabled id="reqTendon"><option value="">Selecciona</option><option>Sí</option><option>No</option></select></label>
+<div id="tendonPanel" hidden class="row">
+<label>Tipo de tendón<select required disabled id="tipoTendon"><option value="">Selecciona el tipo</option><option>Tendón cadavérico</option></select></label>
+<label>Cantidad<input id="qtyTendon" disabled required type="number" min="1" step="1" value="1"></label>
+<label>Observaciones<input id="notaTendon" disabled maxlength="250"></label></div>
 </div></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
@@ -59,14 +65,23 @@ const catalogoLig={
 function cargarLig(d={}){
  const knee=$('region').value==='Rodilla';
  show('ligSection',knee);$('lig').disabled=!knee;$('lig').value=knee?d.requiereLig||'':'';
+ $('reqTendon').value=d.requiereTendon||'';
+ $('tipoTendon').value=d.tendon?.[0]||'';$('qtyTendon').value=d.tendon?.[1]??1;$('notaTendon').value=d.tendon?.[2]||'';
  $('tray').value=d.charolaLig||'';$('trayQty').value=d.cantLig??1;$('trayNote').value=d.notaLig||'';
  for(const key of Object.keys(catalogoLig))mostrarMaterial(d[key]||[],true,key);
  actualizarLig();
 }
+function actualizarTendon(){
+ const yes=!$('reqTendon').disabled&&$('reqTendon').value==='Sí';
+ show('tendonPanel',yes);
+ for(const id of ['tipoTendon','qtyTendon','notaTendon'])$(id).disabled=!yes;
+}
+$('reqTendon').onchange=actualizarTendon;
 function actualizarLig(){
  const yes=!$('lig').disabled&&$('lig').value==='Sí';
  show('ligPanel',yes);
- for(const id of ['tray','trayQty','trayNote'])$(id).disabled=!yes;
+ for(const id of ['tray','trayQty','trayNote','reqTendon'])$(id).disabled=!yes;
+ actualizarTendon();
  for(const key of Object.keys(catalogoLig))for(const el of $(key).children){
  const box=el.querySelector('[type=checkbox]');
  if(box){box.disabled=!yes;box.onchange()}
@@ -213,6 +228,8 @@ function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrument
  if(d.region==='Rodilla'){
  d.requiereLig=$('lig').value;
  if(d.requiereLig==='Sí'){
+ d.requiereTendon=$('reqTendon').value;
+ if(d.requiereTendon==='Sí')d.tendon=[$('tipoTendon').value,$('qtyTendon').value,$('notaTendon').value.trim()];
  d.charolaLig=$('tray').value;d.cantLig=$('trayQty').value;d.notaLig=$('trayNote').value.trim();
  for(const key of Object.keys(catalogoLig))d[key]=leerMaterial(key);
  }}
@@ -269,7 +286,11 @@ if(d.region==='Rodilla'&&d.requiereLig==='Sí'){
  for(const key of ['titanio','peek','biofiber']){
  const screws=d[key]||[];if(!screws.length)continue;
  table(key==='biofiber'?'LCA/LCP · BioFiber y accesorios':'LCA/LCP · Consumibles de '+(key==='peek'?'PEEK':'titanio'),screws,'');pernos+=sum(screws);
- }}
+ }
+ if(d.requiereTendon==='Sí'&&d.tendon?.[0]){
+ table('LCA/LCP · Consumibles · Tendón',[d.tendon],'');pernos+=sum([d.tendon]);
+ }
+ }
 const notes=wrap('Versión '+version+(preview?' en revisión por ':' registrada por ')+r.cuenta+' · '+stamp(r.registro)+' (CDMX)'+(r.motivo?'\nMotivo del cambio: '+r.motivo:''),194);
 y+=4;room(45+4*notes.length);
 box(11,y,194,10,navy);['Total de piezas','Instrumental  '+sum(kit),'Adicional  '+(sum(items)+sets),d.requiereCons||cons.length||pernos?'Consumibles  '+(sum(cons)+pernos):'','Total  '+(sum(kit)+sum(items)+sum(cons)+sets+pernos)].forEach((s,i)=>label(s,[15,51,94,130,177][i],y+6.5,9,true,white));y+=18;
