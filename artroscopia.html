@@ -13,7 +13,7 @@
 <section><h2>01 · Datos generales</h2><label>Quién programa<input id="programa" readonly></label><p id="meta"></p><div class="grid" id="general"></div></section>
 <section><h2>02 · Procedimiento</h2><div class="grid" id="proc"><label>Línea quirúrgica<input readonly value="Artroscopia"></label></div></section>
 <section><h2>03 · Instrumental y equipo médico</h2><p id="catalogo"></p><div id="kits"></div></section>
-<section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div><button type="button" id="add">+ Agregar material</button></div></section>
+<section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div></div></section>
 <section><h2>05 · Consumibles</h2><div id="pregCons"></div><div id="consPanel" hidden><div id="consRows"></div><button type="button" id="addCons">+ Agregar consumible</button></div></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
@@ -30,11 +30,42 @@ const el=document.createElement('label');el.textContent=label;
 el.innerHTML+=options[k]?'<select required id="'+k+'"><option value="">Selecciona</option>'+options[k].map(x=>'<option>'+x+'</option>').join('')+'</select>':'<input maxlength="120" required id="'+k+'" type="'+({dia:'date',hora:'time'}[k]||'text')+'">';
 $(k==='requiereCons'?'pregCons':k==='extra'?'pregunta':options[k]?'proc':'general').append(el)}
 const stamp=t=>new Date(t).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}), fol=r=>'CX-'+r.folio.slice(0,12).toUpperCase(), locked=r=>r.confirmada&&Date.parse(r.fecha)-Date.now()<=43200000;
+const materiales=['1506350 · TISSEEL - [sellante de fibrina] para atención quirúrgica','N/A · Set charola pinza SCORPIO','N/A · SET Impactador para grapa'];
+function mostrarMaterial(saved=[]){
+ const root=$('rows');root.replaceChildren();
+ const yes=$('extra').value==='Sí';show('material',yes);if(!yes)return;
+ const restantes=[...saved];
+ materiales.forEach((name,i)=>{
+ const idx=restantes.findIndex(([v])=>v===name||(i===1&&[name+' · Mini',name+' · Normal'].includes(v)));
+ const old=idx>=0?restantes.splice(idx,1)[0]:null;
+ const el=document.createElement('div');el.dataset.nombre=name;
+ el.style.cssText='padding:12px 0;border-top:1px solid #dae5ec';
+ el.innerHTML='<label><input type="checkbox"> </label><div class="row" hidden>'+(i===1?'<label>Tipo de pinza SCORPIO<select required><option value="">Selecciona el tipo</option><option>Mini</option><option>Normal</option></select></label>':'')+'<label>Cantidad<input type="number" required min="1" step="1" value="1"></label><label>Observaciones<input type="text" maxlength="250"></label></div>';
+ el.firstChild.append(name);
+ const check=el.querySelector('input'),details=el.lastChild;
+ check.checked=!!old;
+ if(old){el.querySelector('[type=number]').value=old[1];el.querySelector('[type=text]').value=old[2]||'';if(i===1)el.querySelector('select').value=old[0].slice(name.length+3)}
+ check.onchange=()=>{details.hidden=!check.checked;details.querySelectorAll('input,select').forEach(x=>x.disabled=!check.checked)};
+ check.onchange();root.append(el);
+ });
+ for(const v of restantes){row(v,'rows');const legacy=root.lastChild;legacy.querySelector('input').readOnly=true;legacy.firstChild.prepend('Material anterior · ')}
+}
+$('extra').onchange=()=>mostrarMaterial();
+function leerMaterial(){
+ const result=[];
+ for(const el of $('rows').children){
+ if(!el.dataset.nombre){result.push(Array.from(el.querySelectorAll('input'),x=>x.value.trim()));continue}
+ if(!el.querySelector('input').checked)continue;
+ const tipo=el.querySelector('select')?.value;
+ result.push([el.dataset.nombre+(tipo?' · '+tipo:''),el.querySelector('[type=number]').value,el.querySelector('[type=text]').value.trim()]);
+ }
+ return result;
+}
 function row(values=['','1',''],target='rows'){
 const el=document.createElement('div');el.className='row';
 el.innerHTML='<label>Descripción<input required maxlength="180"></label><label>Cantidad<input type="number" min="1" step="1" required></label><label>Observaciones<input maxlength="250"></label><button type="button">Eliminar</button>';
 el.querySelectorAll('input').forEach((x,i)=>x.value=values[i]||'');el.querySelector('button').onclick=()=>el.remove();$(target).append(el)}
-for(const [field,panel,target,add] of [['extra','material','rows','add'],['requiereCons','consPanel','consRows','addCons']]){
+for(const [field,panel,target,add] of [['requiereCons','consPanel','consRows','addCons']]){
  $(add).onclick=()=>row(undefined,target);
  $(field).onchange=()=>{const yes=$(field).value==='Sí';show(panel,yes);if(!yes)$(target).replaceChildren();else if(!$(target).children.length)row(undefined,target)};
 }
@@ -132,11 +163,11 @@ $('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d
 $('consRows').replaceChildren();
 (d.consumibles||[]).forEach(v=>row(v,'consRows'));
 $('requiereCons').onchange();
-(d.items||[]).forEach(v=>row(v));$('extra').onchange();drawKit(d.instrumental,d.marcaTorre);
+mostrarMaterial(d.items);drawKit(d.instrumental,d.marcaTorre);
 $('programa').value=creador(current);$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
-function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const brand=$('marcaTorre');if(brand&&!brand.disabled)d.marcaTorre=brand.value;const readRows=id=>Array.from($(id).children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));d.items=readRows('rows');d.consumibles=readRows('consRows');return d}
+function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const brand=$('marcaTorre');if(brand&&!brand.disabled)d.marcaTorre=brand.value;const readRows=id=>Array.from($(id).children,e=>Array.from(e.querySelectorAll('input'),x=>x.value.trim()));d.items=leerMaterial();d.consumibles=readRows('consRows');return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
 const doc=new jspdf.jsPDF({format:'letter',unit:'mm'}),d=r.datos;
