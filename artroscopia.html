@@ -12,7 +12,7 @@
 <form hidden id="editor" autocomplete="off">
 <section><h2>01 · Datos generales</h2><label>Quién programa<input id="programa" readonly></label><p id="meta"></p><div class="grid" id="general"></div></section>
 <section><h2>02 · Procedimiento</h2><div class="grid" id="proc"><label>Línea quirúrgica<input readonly value="Artroscopia"></label></div></section>
-<section><h2>03 · Instrumental requerido</h2><p id="catalogo"></p><div id="kits"></div></section>
+<section><h2>03 · Instrumental y equipo médico</h2><p id="catalogo"></p><div id="kits"></div></section>
 <section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div><button type="button" id="add">+ Agregar material</button></div></section>
 <section><h2>05 · Consumibles</h2><div id="pregCons"></div><div id="consPanel" hidden><div id="consRows"></div><button type="button" id="addCons">+ Agregar consumible</button></div></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
@@ -38,24 +38,72 @@ for(const [field,panel,target,add] of [['extra','material','rows','add'],['requi
  $(add).onclick=()=>row(undefined,target);
  $(field).onchange=()=>{const yes=$(field).value==='Sí';show(panel,yes);if(!yes)$(target).replaceChildren();else if(!$(target).children.length)row(undefined,target)};
 }
+const rodilla={
+  "Equipo médico": [
+    "Torre de artroscopia 4K"
+  ],
+  "Cuchillas": [
+    "C9264 · GATOR® Cuchilla de artroscopia Sterling 3.5 mm",
+    "9263A · GATOR® Cuchilla de artroscopia Sterling 4.2 mm",
+    "C9253 · CUDA® Cuchilla de artroscopia Sterling 3.5 mm",
+    "C9254 · CUDA® Cuchilla de artroscopia Sterling 4.2 mm",
+    "9391A · LANZA® Cuchilla con punta roma 4.2 mm"
+  ],
+  "Fresas": [
+    "H9101 · Fresa ovalada para artroscopia Sterlin 4.0 mm",
+    "H9110 · Fresa esférica para artroscopia Sterlin 3.5 mm",
+    "H9111 · Fresa esférica para artroscopia Sterlin 4.5 mm",
+    "H9131 · VORTEX® Fresa esférica para artroscopia Sterlin 4.5 mm"
+  ],
+  "RF": [
+    "893-25S · Electrodo de ablación bipolar FIREPEN punta en gancho 90°",
+    "893-37S · Electrodo de ablación bipolar FIREPEN punta 90°",
+    "893-38S · Electrodo de ablación bipolar FIREPEN punta 45°"
+  ],
+  "Bomba": [
+    "AEQU10 · Tubería de irrigación-succión para bomba de artroscopia Stryker",
+    "10K150 / AEQU05 · 10K Tubería desechable de artroscopia doble"
+  ],
+  "Suturas": [
+    "SC047D · SEQUENT® Cortador de sutura desechable",
+    "MR003C · SEQUENT® Dispositivo de reparación meniscal, aguja curva, 3 implantes",
+    "MR004C · SEQUENT® Dispositivo de reparación meniscal, aguja curva, 4 implantes",
+    "MR007C · SEQUENT® Dispositivo de reparación meniscal, aguja curva, 7 implantes",
+    "IMTS-0000 · TRUSTKNOT® Sistema de reparación de menisco todo dentro",
+    "8536 · HI-FI® Sutura con aguja meniscal de doble punta",
+    "BF-WWB · BIOFIBER® Sutura USP medida 2, long. 36\", 2 unidades (blanco con aguja y blanco…)"
+  ]
+};
+const grupoRodilla=new Map(Object.entries(rodilla).flatMap(([g,items])=>items.map(item=>[item,g])));
 const catalogos={
  Hombro:['Palpador artroscópico','Pinza de agarre','Pasador de sutura','Recuperador de sutura','Cortador de sutura'],
- Rodilla:['Palpador meniscal','Pinza de agarre meniscal','Pinza de corte meniscal recta','Pinza de corte meniscal curva','Tijera artroscópica'],
+ Rodilla:[...grupoRodilla.keys()],
  Pie:['Óptica para pequeñas articulaciones','Minipalpador','Minipinza de agarre','Minipinza de corte'],
  Mano:['Óptica para pequeñas articulaciones','Palpador fino','Minipinza de agarre','Microtijera artroscópica'],
  Tobillo:['Óptica para tobillo','Palpador artroscópico','Pinza de agarre para tobillo','Pinza de corte para tobillo','Cureta artroscópica']
 };
 let region='';
-function selected(){return [...$('kits').children].filter(el=>el.querySelector('input').checked).map(el=>[el.dataset.item,el.querySelector('input[type=number]').value])}
+function selected(){return [...$('kits').querySelectorAll('[data-item]')].filter(el=>el.querySelector('input').checked).map(el=>[el.dataset.item,el.querySelector('input[type=number]').value])}
 function drawKit(saved=[]){
  region=$('region').value;
- $('catalogo').textContent=region?region+' · Catálogo provisional para simulación. Marca las piezas y ajusta las cantidades.':'Selecciona una región anatómica.';
+ $('catalogo').textContent=region==='Rodilla'?'Rodilla · Selecciona el equipo y las referencias del BOM. Ajusta la cantidad de cada selección.':region?region+' · Catálogo provisional para simulación. Marca las piezas y ajusta las cantidades.':'Selecciona una región anatómica.';
  $('kits').replaceChildren();
- for(const item of catalogos[region]||[]){
+ const list=catalogos[region]||[];
+ let previous='';
+ for(const item of [...list,...saved.map(x=>x[0]).filter(v=>!list.includes(v))]){
+ const group=region==='Rodilla'?grupoRodilla.get(item)||'Selección anterior':list.includes(item)?'':'Selección anterior';
+ if(group!==previous){
+ const h=document.createElement('h3');h.textContent=group==='Equipo médico'||group==='Selección anterior'?group:'BOM de rodilla · '+group;
+ h.style.cssText='background:#e8f4fa;color:#113453;padding:9px 12px;font-size:15px;margin:16px 0 0';
+ $('kits').append(h);previous=group;
+ }
  const el=document.createElement('div');el.dataset.item=item;
  el.style.cssText='display:grid;grid-template-columns:1fr 90px;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #dae5ec';
  el.innerHTML='<label><input type="checkbox"> </label><label>Cantidad<input type="number" min="1" step="1" required></label>';
- el.firstChild.append(item);let [box,qty]=el.querySelectorAll('input'),old=saved.find(x=>x[0]===item);
+ if(region==='Rodilla'&&item.includes(' · ')){
+ const code=document.createElement('strong');code.textContent=item.split(' · ')[0];code.style.color='#086d75';
+ el.firstChild.append(code,item.slice(code.textContent.length));
+ }else el.firstChild.append(item);let [box,qty]=el.querySelectorAll('input'),old=saved.find(x=>x[0]===item);
  box.checked=!!old;qty.value=old?.[1]??1;qty.disabled=!box.checked;box.onchange=()=>qty.disabled=!box.checked;$('kits').append(el)
  }}
 $('region').onchange=()=>{if(selected().length&&!confirm('Cambiar de región borrará el instrumental seleccionado. ¿Continuar?')){$('region').value=region;return}drawKit()};
@@ -100,9 +148,9 @@ const a=wrap(v,83),b=wrap(u,46,true),h=4.5+4*Math.max(a.length,b.length);
 if(room(h))band('Datos de la cirugía (continuación)');
 box(11,y,32,h,pale);box(126,y,33,h,pale);label(k,14,y+5.6,8,true,blue);label(l,129,y+5.6,8,true,blue);
 a.forEach((s,i)=>label(s,46,y+5.6+i*4));b.forEach((s,i)=>label(s,162,y+5.6+i*4,9,true));y+=h;box(11,y,194,.2,rule)}
-function table(title,rows,empty){
-function head(){band(title);box(11,y,194,7,pale);['N.º','Descripción','Observaciones','Cant.','Revisado'].forEach((s,i)=>label(s,[14,29,117,165,184][i],y+4.8,8,true,blue));y+=7}
-y+=5;room(25);head();
+function table(title,rows,empty,knee=false){
+function head(){band(title);box(11,y,194,7,pale);['N.º','Descripción',knee?'Categoría':'Observaciones','Cant.','Revisado'].forEach((s,i)=>label(s,[14,29,117,165,184][i],y+4.8,8,true,blue));y+=7}
+y+=5;room(rows.length?19.5+4*Math.max(wrap(rows[0][0],88).length,wrap(rows[0][2],48).length):25);head();
 if(!rows.length){label(empty,15,y+5.5);y+=9}
 rows.forEach(([name,n,note],i)=>{
 const a=wrap(name,88),b=wrap(note,48),c=wrap(n,21,true),h=4.5+4*Math.max(a.length,b.length,c.length);
@@ -111,7 +159,9 @@ label(String(i+1).padStart(2,'0'),15,y+5.5,8);
 a.forEach((s,j)=>label(s,29,y+5.5+j*4));b.forEach((s,j)=>label(s,117,y+5.5+j*4));c.forEach((s,j)=>label(s,170,y+5.5+j*4,9,true,navy,'center'));
 doc.setDrawColor(navy);doc.rect(190,y+2.2,3.8,3.8);y+=h;box(11,y,194,.2,rule)})}
 const kit=d.instrumental||[],items=d.items||[],cons=d.consumibles||[],sum=rows=>rows.reduce((s,x)=>s+Number(x[1]||0),0);
-table('Instrumental solicitado',kit,'Sin instrumental registrado');
+if(d.region==='Rodilla'&&kit.some(([v])=>grupoRodilla.has(v))){
+ table('Instrumental y equipo médico · BOM de rodilla',kit.map(([v,n])=>[v,n,grupoRodilla.get(v)||'Selección anterior']),'',true);
+}else table('Instrumental solicitado',kit,'Sin instrumental registrado');
 table('Material adicional',items,d.extra==='No'?'No solicitado':'Sin material registrado');
 if(d.requiereCons||cons.length)table('Consumibles',cons,d.requiereCons==='No'?'No solicitados':'Sin consumibles registrados');
 const notes=wrap('Versión '+version+(preview?' en revisión por ':' registrada por ')+r.cuenta+' · '+stamp(r.registro)+' (CDMX)'+(r.motivo?'\nMotivo del cambio: '+r.motivo:''),194);
