@@ -15,6 +15,16 @@
 <section><h2>03 · Instrumental y equipo médico</h2><p id="catalogo"></p><div id="kits"></div></section>
 <section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div></div></section>
 <section><h2>05 · Consumibles</h2><div id="pregCons"></div><div id="consPanel" hidden><div id="consRows"></div></div></section>
+<section id="ligSection" hidden><h2>06 · LCA / LCP</h2>
+<label>¿Requiere LCA/LCP?<select id="lig" disabled required><option value="">Selecciona</option><option>Sí</option><option>No</option></select></label>
+<div id="ligPanel" hidden>
+<h3>Material · Set de charola</h3>
+<div class="row"><label>Charola<select id="tray" disabled required><option value="">Selecciona</option><option>LCA</option><option>LCP</option><option>Ambas</option></select></label>
+<label>Cantidad de sets por tipo<input type="number" min="1" step="1" value="1" required disabled id="trayQty"></label>
+<label>Observaciones<input maxlength="250" disabled id="trayNote"></label></div>
+<h3>Consumibles · Tornillos de titanio</h3><div id="titanio"></div>
+<h3>Consumibles · Tornillos de PEEK</h3><div id="peek"></div>
+</div></section>
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
 <div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Previsualizar PDF</button></div></form>
@@ -32,12 +42,34 @@ $(k==='requiereCons'?'pregCons':k==='extra'?'pregunta':options[k]?'proc':'genera
 const stamp=t=>new Date(t).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}), fol=r=>'CX-'+r.folio.slice(0,12).toUpperCase(), locked=r=>r.confirmada&&Date.parse(r.fecha)-Date.now()<=43200000;
 const materiales=['1506350 · TISSEEL - [sellante de fibrina] para atención quirúrgica','N/A · Set charola pinza SCORPIO','N/A · SET Impactador para grapa'];
 const consumibles=['ZXCR6502N · AGUJA SCORPIO','STLP-0008 · SOFTFIX-PK® TORNILLO INTERFERENCIAL CANULADO Ø 4.0 MM L 10 MM'];
-function mostrarMaterial(saved=[],cons=false){
- const target=cons?'consRows':'rows';
+const tornillos={
+ titanio:[['7101.25S',8],['7102.25S',9],['7114.25S',10]].map(([code,d])=>'BAK-'+code+' · SOFTFIX® Tornillo interferencial canulado Ø '+d+'.0 mm L 25 mm'),
+ peek:[[7166,7,23],[7166,7,28],[7167,8,23],[7167,8,28],[7168,9,23],[7168,9,28],[7168,9,35],[7169,10,28],[7169,10,35]].map(([code,d,l])=>'BAK-'+code+'.'+l+' · SOFTFIX-PK® Tornillo interferencial canulado Ø '+d+'.0 mm L '+l+' mm')
+};
+function cargarLig(d={}){
+ const knee=$('region').value==='Rodilla';
+ show('ligSection',knee);$('lig').disabled=!knee;$('lig').value=knee?d.requiereLig||'':'';
+ $('tray').value=d.charolaLig||'';$('trayQty').value=d.cantLig??1;$('trayNote').value=d.notaLig||'';
+ for(const key of Object.keys(tornillos))mostrarMaterial(d[key]||[],true,key);
+ actualizarLig();
+}
+function actualizarLig(){
+ const yes=!$('lig').disabled&&$('lig').value==='Sí';
+ show('ligPanel',yes);
+ for(const id of ['tray','trayQty','trayNote'])$(id).disabled=!yes;
+ for(const key of Object.keys(tornillos))for(const el of $(key).children){
+ const box=el.querySelector('[type=checkbox]');
+ if(box){box.disabled=!yes;box.onchange()}
+ if(!yes||!box)el.querySelectorAll('input,select,button').forEach(x=>x.disabled=!yes)
+ }
+}
+$('lig').onchange=actualizarLig;
+function mostrarMaterial(saved=[],cons=false,grupo=''){
+ const target=grupo||(cons?'consRows':'rows');
  const root=$(target);root.replaceChildren();
- const yes=$(cons?'requiereCons':'extra').value==='Sí';show(cons?'consPanel':'material',yes);if(!yes)return;
+ if(!grupo){const yes=$(cons?'requiereCons':'extra').value==='Sí';show(cons?'consPanel':'material',yes);if(!yes)return;}
  const restantes=[...saved];
- (cons?consumibles:materiales).forEach(name=>{
+ (grupo?tornillos[grupo]:cons?consumibles:materiales).forEach(name=>{
  const variante=name===(cons?consumibles[0]:materiales[1]);
  const idx=restantes.findIndex(([v])=>v===name||(variante&&[name+' · Mini',name+' · Normal',name+' · Ambas'].includes(v)));
  const old=idx>=0?restantes.splice(idx,1)[0]:null;
@@ -126,7 +158,8 @@ const catalogos={
 let region='';
 function selected(){return [...$('kits').querySelectorAll('[data-item]')].filter(el=>el.querySelector('input').checked).map(el=>[el.dataset.item,el.querySelector('input[type=number]').value])}
 const torre4K='Torre de artroscopia 4K';
-function drawKit(saved=[],marca=''){
+function drawKit(saved=[],marca='',datosLig={}){
+ cargarLig(datosLig);
  region=$('region').value;
  $('catalogo').textContent=region==='Rodilla'?'Rodilla · Selecciona el equipo y las referencias del BOM. Ajusta la cantidad de cada selección.':region?region+' · Catálogo provisional para simulación. Marca las piezas y ajusta las cantidades.':'Selecciona una región anatómica.';
  $('kits').replaceChildren();
@@ -155,18 +188,25 @@ function drawKit(saved=[],marca=''){
  box.onchange=()=>{qty.disabled=!box.checked;if(brand){brand.disabled=!box.checked;brand.parentElement.hidden=!box.checked;if(!box.checked)brand.value=''}};
  box.onchange();$('kits').append(el)
  }}
-$('region').onchange=()=>{if(selected().length&&!confirm('Cambiar de región borrará el instrumental seleccionado. ¿Continuar?')){$('region').value=region;return}drawKit()};
+$('region').onchange=()=>{if((selected().length||$('lig').value==='Sí')&&!confirm('Cambiar de región borrará el instrumental seleccionado y los datos de LCA/LCP. ¿Continuar?')){$('region').value=region;return}drawKit()};
 function creador(r){return records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
 function edit(r){
 current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
 $('editor').reset();$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
 $('consRows').replaceChildren();
 mostrarMaterial(d.consumibles,true);
-mostrarMaterial(d.items);drawKit(d.instrumental,d.marcaTorre);
+mostrarMaterial(d.items);drawKit(d.instrumental,d.marcaTorre,d);
 $('programa').value=creador(current);$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
-function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const brand=$('marcaTorre');if(brand&&!brand.disabled)d.marcaTorre=brand.value;d.items=leerMaterial();d.consumibles=leerMaterial('consRows');return d}
+function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const brand=$('marcaTorre');if(brand&&!brand.disabled)d.marcaTorre=brand.value;d.items=leerMaterial();d.consumibles=leerMaterial('consRows');
+ if(d.region==='Rodilla'){
+ d.requiereLig=$('lig').value;
+ if(d.requiereLig==='Sí'){
+ d.charolaLig=$('tray').value;d.cantLig=$('trayQty').value;d.notaLig=$('trayNote').value.trim();
+ for(const key of Object.keys(tornillos))d[key]=leerMaterial(key);
+ }}
+ return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
 const doc=new jspdf.jsPDF({format:'letter',unit:'mm'}),d=r.datos;
@@ -212,9 +252,17 @@ if(d.region==='Rodilla'&&kit.some(([v])=>grupoRodilla.has(v))){
 }else table('Instrumental solicitado',kit,'Sin instrumental registrado');
 table('Material adicional',items,d.extra==='No'?'No solicitado':'Sin material registrado');
 if(d.requiereCons||cons.length)table('Consumibles',cons,d.requiereCons==='No'?'No solicitados':'Sin consumibles registrados');
+let sets=0,pernos=0;
+if(d.region==='Rodilla'&&d.requiereLig==='Sí'){
+ const trays=(d.charolaLig==='Ambas'?['LCA','LCP']:d.charolaLig?[d.charolaLig]:[]).map(t=>['Set charola de '+t,d.cantLig||1,d.notaLig]);
+ table('LCA/LCP · Material',trays,'Charola pendiente de selección');sets=sum(trays);
+ for(const key of ['titanio','peek']){
+ const screws=d[key]||[];if(!screws.length)continue;
+ table('LCA/LCP · Consumibles de '+(key==='peek'?'PEEK':'titanio'),screws,'');pernos+=sum(screws);
+ }}
 const notes=wrap('Versión '+version+(preview?' en revisión por ':' registrada por ')+r.cuenta+' · '+stamp(r.registro)+' (CDMX)'+(r.motivo?'\nMotivo del cambio: '+r.motivo:''),194);
 y+=4;room(45+4*notes.length);
-box(11,y,194,10,navy);['Total de piezas','Instrumental  '+sum(kit),'Adicional  '+sum(items),d.requiereCons||cons.length?'Consumibles  '+sum(cons):'','Total  '+(sum(kit)+sum(items)+sum(cons))].forEach((s,i)=>label(s,[15,51,94,130,177][i],y+6.5,9,true,white));y+=18;
+box(11,y,194,10,navy);['Total de piezas','Instrumental  '+sum(kit),'Adicional  '+(sum(items)+sets),d.requiereCons||cons.length||pernos?'Consumibles  '+(sum(cons)+pernos):'','Total  '+(sum(kit)+sum(items)+sum(cons)+sets+pernos)].forEach((s,i)=>label(s,[15,51,94,130,177][i],y+6.5,9,true,white));y+=18;
 label('Control de cambios',11,y,9,true,blue);
 for(const s of notes){room(5);y+=4.5;label(s,11,y,8)}
 room(22);y=Math.max(248,y+16);
