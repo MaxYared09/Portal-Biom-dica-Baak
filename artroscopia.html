@@ -36,11 +36,11 @@ function mostrarMaterial(saved=[]){
  const yes=$('extra').value==='Sí';show('material',yes);if(!yes)return;
  const restantes=[...saved];
  materiales.forEach((name,i)=>{
- const idx=restantes.findIndex(([v])=>v===name||(i===1&&[name+' · Mini',name+' · Normal'].includes(v)));
+ const idx=restantes.findIndex(([v])=>v===name||(i===1&&[name+' · Mini',name+' · Normal',name+' · Ambas'].includes(v)));
  const old=idx>=0?restantes.splice(idx,1)[0]:null;
  const el=document.createElement('div');el.dataset.nombre=name;
  el.style.cssText='padding:12px 0;border-top:1px solid #dae5ec';
- el.innerHTML='<label><input type="checkbox"> </label><div class="row" hidden>'+(i===1?'<label>Tipo de pinza SCORPIO<select required><option value="">Selecciona el tipo</option><option>Mini</option><option>Normal</option></select></label>':'')+'<label>Cantidad<input type="number" required min="1" step="1" value="1"></label><label>Observaciones<input type="text" maxlength="250"></label></div>';
+ el.innerHTML='<label><input type="checkbox"> </label><div class="row" hidden>'+(i===1?'<label>Tipo de pinza SCORPIO<select required><option value="">Selecciona el tipo</option><option>Mini</option><option>Normal</option><option>Ambas</option></select></label>':'')+'<label>Cantidad<input type="number" required min="1" step="1" value="1"></label><label>Observaciones<input type="text" maxlength="250"></label></div>';
  el.firstChild.append(name);
  const check=el.querySelector('input'),details=el.lastChild;
  check.checked=!!old;
