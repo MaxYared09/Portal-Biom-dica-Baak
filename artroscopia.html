@@ -181,6 +181,15 @@ async function save(c){
 if(busy)return;let d=data(),m=$('motivo').value.trim();if(c&&(!$('ok').checked||reviewed!==JSON.stringify([d,$('motivo').value])))return alert('Vuelve a revisar el PDF.');
 busy=true;try{let {data:r,error}=await db.rpc('cx_guardar',{f:current.folio,v:current.version,d,c,m});if(error)throw error;$('visor').close();show('editor',false);await load();if(c)pdf(Array.isArray(r)?r[0]:r)}catch(e){alert(e.message)}finally{busy=false}}
 $('save').onclick=()=>save(true);$('draft').onclick=()=>save(false);
+async function retirar(r,b){
+ if(r.confirmada!==false||b.disabled||!confirm('¿Borrar la cirugía preprogramada '+fol(r)+'? Se quitará de la agenda para todos y se conservará su historial.'))return;
+ b.disabled=true;
+ try{
+ const {error}=await db.rpc('cx_archivar_borrador',{f:r.folio,v:r.version});
+ if(error)throw error;
+ records=records.filter(x=>x.folio!==r.folio);render();
+ }catch(e){alert(e.message);b.disabled=false}
+}
 function render(){
 $('lista').replaceChildren();let seen=new Set();
 for(let r of records){if(seen.has(r.folio))continue;seen.add(r.folio);
@@ -188,10 +197,13 @@ let a=document.createElement('article'),title=document.createElement('div');titl
 let sub=document.createElement('small');sub.textContent=!r.confirmada?'Borrador':locked(r)?'Confirmada · Bloqueada':'Confirmada · Editable hasta '+stamp(Date.parse(r.fecha)-43200000);title.append(sub);a.append(title);
 function btn(t,fn){let b=document.createElement('button');b.textContent=t;b.onclick=fn;a.append(b)}
 if(!locked(r))btn(r.confirmada?'Corregir':'Continuar',()=>edit(r));btn('Previsualizar PDF',()=>pdf(r));
+if(r.confirmada===false){
+ const b=document.createElement('button');b.type='button';b.textContent='Borrar cirugía preprogramada';b.style.cssText='color:#a3232c;border-color:#deb0b5;background:#fff7f7';b.onclick=()=>retirar(r,b);a.append(b)
+}
 if(r.version>1){let h=document.createElement('details');h.innerHTML='<summary>Historial</summary>';for(let prev of records.filter(x=>x.folio===r.folio)){let b=document.createElement('button');b.textContent='v'+prev.version+' · '+stamp(prev.registro)+' · '+prev.cuenta+' · '+(prev.motivo||'Registro');b.onclick=()=>pdf(prev);h.append(b)}a.append(h)}
 $('lista').append(a)}
 if(!records.length)$('lista').textContent='Aún no hay programaciones de prueba.'}
-async function load(){const {data,error}=await db.from('cx_piloto').select('*').order('registro',{ascending:false});if(error)throw error;records=data;render();show('agenda',true)}
+async function load(){const {data,error}=await db.from('cx_piloto').select('*').is('archivada_en',null).order('registro',{ascending:false});if(error)throw error;records=data;render();show('agenda',true)}
 try{db=supabase.createClient('https://iabapmeuipdglxjdwjnz.supabase.co','sb_publishable_0GcsKddGgeWWUBQ-ST21YQ_1K5_ANxR',{auth:{storageKey:'baak-portal-auth'}});user=(await db.auth.getUser()).data.user;
 if(!user||!(await db.from('portal_admin').select('user_id').eq('user_id',user.id).maybeSingle()).data)return msg('Vuelve al portal e inicia sesión con una cuenta administradora para acceder al piloto.');
 db.auth.onAuthStateChange((event,s)=>{if(!s||s.user.id!==user.id)location.reload()});msg('Sesión de '+user.email);await load();setInterval(render,30000)}catch(e){msg('No se pudo abrir la agenda. '+e.message)}
