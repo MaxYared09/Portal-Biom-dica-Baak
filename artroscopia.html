@@ -38,7 +38,7 @@
 <button type="submit">Guardar perfil</button><p role="status" id="cxAltaEstado"></p></form></details>
 <div id="agenda" hidden><div class="actions"><h2>Agenda de Artroscopia</h2><button class="main" id="nuevo">+ Nueva programación</button></div><div id="lista"></div></div>
 <form hidden id="editor" autocomplete="off">
-<section><h2>01 · Datos generales</h2><label>Quién programa<input id="programa" readonly></label><p id="meta"></p><div class="grid" id="general"></div></section>
+<section><h2>01 · Datos generales</h2><label>Quién programa<input id="programa" autocomplete="name" maxlength="120" required placeholder="Nombre completo de quien programa"></label><p id="meta"></p><div class="grid" id="general"></div></section>
 <section><h2>02 · Procedimiento</h2><div class="grid" id="proc"><label>Línea quirúrgica<input readonly value="Artroscopia"></label></div></section>
 <section><h2>03 · Instrumental y equipo médico</h2><p id="catalogo"></p><div id="kits"></div></section>
 <section><h2>04 · Material adicional</h2><div id="pregunta"></div><div id="material" hidden><div id="rows"></div></div></section>
@@ -247,14 +247,17 @@ function drawKit(saved=[],marca='',datosLig={}){
  box.onchange();$('kits').append(el)
  }}
 $('region').onchange=()=>{if((selected().length||$('lig').value==='Sí')&&!confirm('Cambiar de región borrará el instrumental seleccionado y los datos de LCA/LCP. ¿Continuar?')){$('region').value=region;return}drawKit()};
-function creador(r){return records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
+function creador(r){return r.datos?.nombreProgramador||records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
 function edit(r){
 current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
 $('editor').reset();$('comentarioCx').value=d.comentarioCx||'';$('rows').replaceChildren();for(let k in fields)$(k).value=d[k]||'';
 $('consRows').replaceChildren();
 mostrarMaterial(d.consumibles,true);
 mostrarMaterial(d.items);drawKit(d.instrumental,d.marcaTorre,d);
-$('programa').value=creador(current);$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
+const origen=records.find(x=>x.folio===current.folio&&x.version===1);
+$('programa').readOnly=!!r&&(r.confirmada||origen?.autor!==user.id);
+$('programa').value=d.nombreProgramador||($('programa').readOnly?creador(current):'');
+$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
 function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const brand=$('marcaTorre');if(brand&&!brand.disabled)d.marcaTorre=brand.value;d.items=leerMaterial();d.consumibles=leerMaterial('consRows');
@@ -266,6 +269,7 @@ function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrument
  d.charolaLig=$('tray').value;d.cantLig=$('trayQty').value;d.notaLig=$('trayNote').value.trim();
  for(const key of Object.keys(catalogoLig))d[key]=leerMaterial(key);
  }}
+ d.nombreProgramador=$('programa').value.trim();
  d.comentarioCx=$('comentarioCx').value.trim();return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
@@ -348,9 +352,9 @@ for(let i=1;i<=pages;i++){doc.setPage(i);box(11,261,194,.4,blue);label((preview?
 $('pdfTitle').textContent=(preview?'Vista previa · Sin guardar':'Programación · '+(r.confirmada?'Confirmada':'Borrador'))+' · '+fol(r)+' · v'+version;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url+'#view=FitH';$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
 $('closePdf').onclick=()=>$('visor').close();$('ok').onchange=()=>$('save').disabled=!$('ok').checked;
 let reviewed;
-$('editor').onsubmit=e=>{e.preventDefault();let d=data();if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||(d.requiereCons==='Sí'&&!d.consumibles.length)||[...d.items,...d.consumibles].some(i=>!i[0]))return alert('Completa los datos, el material adicional y los consumibles.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
+$('editor').onsubmit=e=>{e.preventDefault();let d=data();if(!d.nombreProgramador)return alert('Escribe tu nombre en Quién programa.');if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||(d.requiereCons==='Sí'&&!d.consumibles.length)||[...d.items,...d.consumibles].some(i=>!i[0]))return alert('Completa los datos, el material adicional y los consumibles.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
 async function save(c){
-if(busy)return;let d=data(),m=$('motivo').value.trim();if(c&&(!$('ok').checked||reviewed!==JSON.stringify([d,$('motivo').value])))return alert('Vuelve a revisar el PDF.');
+if(busy)return;if(!$('programa').value.trim()){alert('Escribe tu nombre en Quién programa.');$('programa').focus();return}let d=data(),m=$('motivo').value.trim();if(c&&(!$('ok').checked||reviewed!==JSON.stringify([d,$('motivo').value])))return alert('Vuelve a revisar el PDF.');
 busy=true;try{let {data:r,error}=await db.rpc('cx_guardar',{f:current.folio,v:current.version,d,c,m});if(error)throw error;$('visor').close();show('editor',false);await load();if(c)pdf(Array.isArray(r)?r[0]:r)}catch(e){alert(e.message)}finally{busy=false}}
 $('save').onclick=()=>save(true);$('draft').onclick=()=>save(false);
 async function retirar(r,b){
@@ -400,6 +404,11 @@ if(esAdminCx){
  show('volverPortal',true);show('cxPerfiles',true);
  const email=$('cxEmailPerfil'),modo=$('cxModo'),status=$('cxAltaEstado');
  modo.onchange=()=>{email.readOnly=modo.value==='clave_biomedica';email.value=email.readOnly?'biomedica@baakintegra.com':'';$('cxNuevaClave').value='';$('cxRepite').value='';status.textContent=''};
+ const correoAlta=new URLSearchParams(location.hash.slice(1)).get('alta');
+ if(correoAlta){
+  modo.value='crear';modo.onchange();email.value=correoAlta;$('cxPerfiles').open=true;
+  history.replaceState(null,'',location.pathname+location.search);
+ }
  $('cxAlta').onsubmit=async event=>{
   event.preventDefault();
   const password=$('cxNuevaClave').value;
