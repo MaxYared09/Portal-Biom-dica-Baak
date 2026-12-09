@@ -26,8 +26,16 @@
 <p id="statusMsg" role="status">Verificando acceso…</p>
 <form id="accesoCx" hidden>
 <label>Correo de la cuenta de programación<input type="email" autocomplete="email" id="correoCx" required></label>
-<button type="submit">Recibir enlace de acceso</button>
+<label>Contraseña<input type="password" autocomplete="current-password" id="claveCx" required></label>
+<button type="submit">Entrar a programación</button>
 </form>
+<details hidden id="cxPerfiles"><summary>Perfiles de programación</summary>
+<form id="cxAlta"><label>Acción<select id="cxModo"><option value="clave_biomedica">Definir contraseña de Biomédica</option><option value="crear">Crear otro perfil de programación</option></select></label>
+<label>Correo<input id="cxEmailPerfil" type="email" value="biomedica@baakintegra.com" readonly required></label>
+<label>Contraseña del perfil<input id="cxNuevaClave" type="password" autocomplete="new-password" minlength="12" required></label>
+<label>Repite la contraseña<input id="cxRepite" type="password" autocomplete="new-password" required></label>
+<small>Usa al menos 12 caracteres. El perfil podrá programar cirugías y consultar sus propios folios.</small>
+<button type="submit">Guardar perfil</button><p role="status" id="cxAltaEstado"></p></form></details>
 <div id="agenda" hidden><div class="actions"><h2>Agenda de Artroscopia</h2><button class="main" id="nuevo">+ Nueva programación</button></div><div id="lista"></div></div>
 <form hidden id="editor" autocomplete="off">
 <section><h2>01 · Datos generales</h2><label>Quién programa<input id="programa" readonly></label><p id="meta"></p><div class="grid" id="general"></div></section>
@@ -371,14 +379,15 @@ async function load(){const {data,error}=await db.from('cx_piloto').select('*').
 try{db=supabase.createClient('https://iabapmeuipdglxjdwjnz.supabase.co','sb_publishable_0GcsKddGgeWWUBQ-ST21YQ_1K5_ANxR',{auth:{storageKey:'baak-portal-auth'}});user=(await db.auth.getUser()).data.user;
 if(!user){
  show('accesoCx',true);
- msg('Ingresa tu correo autorizado para recibir un enlace de acceso.');
+ msg('Ingresa con el correo y la contraseña de tu perfil de programación.');
  $('accesoCx').onsubmit=async event=>{
   event.preventDefault();
   const button=event.submitter||$('accesoCx').querySelector('button');button.disabled=true;
   try {
-   const {error}=await db.auth.signInWithOtp({email:$('correoCx').value.trim(),options:{shouldCreateUser:false,emailRedirectTo:location.origin+location.pathname}});
-   msg(error?'No se pudo enviar el enlace. Verifica el correo e intenta nuevamente.':'Revisa tu correo para abrir el enlace de acceso.');
-  }finally{button.disabled=false}
+   const {error}=await db.auth.signInWithPassword({email:$('correoCx').value.trim(),password:$('claveCx').value});
+   if(error){msg('No se pudo iniciar sesión. Revisa el correo y la contraseña.');return;}
+   $('accesoCx').reset();location.reload();
+  }catch{msg('No se pudo conectar. Intenta otra vez.');}finally{button.disabled=false}
  };
  return;
 }
@@ -387,7 +396,23 @@ $('cerrarSesionCx').onclick=async()=>{const {error}=await db.auth.signOut();if(e
 const admin=await db.from('portal_admin').select('user_id').eq('user_id',user.id).maybeSingle();
 if(admin.error)throw admin.error;
 esAdminCx=!!admin.data;
-if(esAdminCx)show('volverPortal',true);
+if(esAdminCx){
+ show('volverPortal',true);show('cxPerfiles',true);
+ const email=$('cxEmailPerfil'),modo=$('cxModo'),status=$('cxAltaEstado');
+ modo.onchange=()=>{email.readOnly=modo.value==='clave_biomedica';email.value=email.readOnly?'biomedica@baakintegra.com':'';$('cxNuevaClave').value='';$('cxRepite').value='';status.textContent=''};
+ $('cxAlta').onsubmit=async event=>{
+  event.preventDefault();
+  const password=$('cxNuevaClave').value;
+  if(password!==$('cxRepite').value){status.textContent='Las contraseñas deben coincidir.';return;}
+  if(new TextEncoder().encode(password).length>72){status.textContent='La contraseña supera los 72 bytes.';return;}
+  const submit=$('cxAlta').querySelector('button');submit.disabled=true;
+  try{
+   const {data,error}=await db.functions.invoke('cx-clave-programador',{body:{mode:modo.value,email:email.value.trim(),password}});
+   if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.message||'No se pudo guardar el perfil.');}
+   status.textContent=data.message+' Ya puede ingresar con correo y contraseña.';$('cxNuevaClave').value='';$('cxRepite').value='';
+  }catch(e){status.textContent=e.message;}finally{submit.disabled=false;}
+ };
+}
 else {
  const {data:permitido,error}=await db.rpc('cx_es_programador');
  if(error)throw error;
