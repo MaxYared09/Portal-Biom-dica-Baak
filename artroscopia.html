@@ -87,7 +87,7 @@ for(const [k,label] of Object.entries(fields)){
 const el=document.createElement('label');el.textContent=label;
 el.innerHTML+=options[k]?'<select required id="'+k+'"><option value="">Selecciona</option>'+options[k].map(x=>'<option>'+x+'</option>').join('')+'</select>':'<input maxlength="120" required id="'+k+'" type="'+({dia:'date',hora:'time'}[k]||'text')+'">';
 $(k==='requiereCons'?'pregCons':k==='extra'?'pregunta':options[k]?'proc':'general').append(el)}
-const stamp=t=>new Date(t).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}), fol=r=>'CX-'+r.folio.slice(0,12).toUpperCase(), locked=r=>r.confirmada&&Date.parse(r.fecha)-Date.now()<=43200000;
+const stamp=t=>new Date(t).toLocaleString('es-MX',{timeZone:'America/Mexico_City'}), locked=r=>r.confirmada&&Date.parse(r.fecha)-Date.now()<=43200000;
 const materiales=['1506350 · TISSEEL - [sellante de fibrina] para atención quirúrgica','N/A · Set charola pinza SCORPIO','N/A · SET Impactador para grapa'];
 const consumibles=['ZXCR6502N · AGUJA SCORPIO','STLP-0008 · SOFTFIX-PK® TORNILLO INTERFERENCIAL CANULADO Ø 4.0 MM L 10 MM'];
 const catalogoLig={
@@ -255,6 +255,10 @@ function drawKit(saved=[],marca='',datosLig={}){
  box.onchange();$('kits').append(el)
  }}
 $('region').onchange=()=>{if((selected().length||$('lig').value==='Sí')&&!confirm('Cambiar de región borrará el instrumental seleccionado y los datos de LCA/LCP. ¿Continuar?')){$('region').value=region;return}drawKit()};
+function fol(r){
+ if(r.numero_programacion!=null)return 'BAAK-PGRQX-'+String(r.numero_programacion).padStart(4,'0');
+ return 'CX-'+r.folio.slice(0,12).toUpperCase();
+}
 function creador(r){return r.datos?.nombreProgramador||records.find(x=>x.folio===r.folio&&x.version===1)?.cuenta||(r.version<=1?r.cuenta||user.email:'Consultar historial original')}
 function edit(r){
 current=r||{folio:crypto.randomUUID(),version:0,datos:{}};let d=current.datos;
@@ -265,7 +269,7 @@ mostrarMaterial(d.items);drawKit(d.instrumental,d.marcaTorre,d);
 const origen=records.find(x=>x.folio===current.folio&&x.version===1);
 $('programa').readOnly=!!r&&(r.confirmada||origen?.autor!==user.id);
 $('programa').value=d.nombreProgramador||($('programa').readOnly?creador(current):'');
-$('meta').textContent=fol(current)+' · '+(r?stamp(r.registro):'Registro automático al guardar');
+$('meta').textContent=(current.numero_programacion?'Folio de cirugía '+fol(current):'Folio de cirugía pendiente de confirmación · '+fol(current))+' · '+(r?stamp(r.registro):'Registro automático al guardar');
 show('reason',current.confirmada);$('motivo').required=!!current.confirmada;show('draft',!current.confirmada);show('agenda',false);show('editor',true);scrollTo(0,0)}
 $('nuevo').onclick=()=>edit();$('back').onclick=()=>{show('editor',false);show('agenda',true)};
 function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrumental=selected();const brand=$('marcaTorre');if(brand&&!brand.disabled)d.marcaTorre=brand.value;d.items=leerMaterial();d.consumibles=leerMaterial('consRows');
@@ -477,7 +481,7 @@ $('reintentarAdjuntos').onclick=reintentarAdjuntos;
 function render(){
 $('lista').replaceChildren();let seen=new Set();
 for(let r of records){if(seen.has(r.folio))continue;seen.add(r.folio);
-let a=document.createElement('article'),title=document.createElement('div');title.textContent=fol(r)+' · '+(r.datos.dia||'Sin fecha')+' '+r.datos.hora+' · '+r.datos.hospital+' · '+r.datos.region;
+let a=document.createElement('article'),title=document.createElement('div');title.textContent=(r.numero_programacion?'Folio de cirugía '+fol(r):fol(r))+' · '+(r.datos.dia||'Sin fecha')+' '+r.datos.hora+' · '+r.datos.hospital+' · '+r.datos.region;
 let sub=document.createElement('small');sub.textContent=!r.confirmada?'Borrador':locked(r)?'Confirmada · Bloqueada':'Confirmada · Editable hasta '+stamp(Date.parse(r.fecha)-43200000);title.append(sub);a.append(title);
 function btn(t,fn){let b=document.createElement('button');b.textContent=t;b.onclick=fn;a.append(b)}
 if(!locked(r))btn(r.confirmada?'Corregir':'Continuar',()=>edit(r));btn('Previsualizar PDF',()=>pdf(r));
