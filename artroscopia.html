@@ -285,6 +285,8 @@ function data(){let d={};for(let k in fields)d[k]=$(k).value.trim();d.instrument
  d.comentarioCx=$('comentarioCx').value.trim();return d}
 function pdf(r,preview=false){
 if(!window.jspdf)return alert('No se pudo cargar el generador de PDF. Recarga la página.');
+const asignada=r.numero_programacion!=null?r:records.find(v=>v.folio===r.folio&&v.numero_programacion!=null);
+const folioPdf=asignada?fol(asignada):'Pendiente de confirmación';
 const doc=new jspdf.jsPDF({format:'letter',unit:'mm'}),d=r.datos;
 const navy='#113453',blue='#006E99',pale='#E8F4FA',white='#FFFFFF',rule='#BED9E7';
 const version=String(r.version).padStart(2,'0'),original=records.find(x=>x.folio===r.folio&&x.version===1)||(r.version===1&&!preview?r:null);
@@ -298,7 +300,7 @@ box(11,10,194,1.3,blue);doc.addImage(document.getElementById('marcaAguaBaak').sr
 ['Baak Integra SA de CV','RFC BIN190827KP0','Miguel Bernard #473 Int. D-401','Col. La Escalera, Gustavo A. Madero','C.P. 07320 · Tel. 55-7043-6641'].forEach((line,i)=>label(line,62,15.5+i*3.55,7.6,i===0));
 
 label('P R O G R A M A C I Ó N   D E   C I R U G Í A',125,20,9,true);
-label(fol(r),125,28,10,true,'#BE2530');label('Versión '+version,202,28,8,true,navy,'right');y=34}
+label('Folio: '+folioPdf,125,28,9,true,'#BE2530');label('Versión '+version,202,28,8,true,navy,'right');y=34}
 function room(h){if(y+h>256){doc.addPage();page();return true}return false}
 function band(title){box(11,y,194,8,blue);label(title,15,y+5.5,9,true,white);y+=8}
 page();
@@ -361,7 +363,7 @@ room(22);y=Math.max(248,y+16);
 ['Preparó','Verificó','Fecha y hora de revisión'].forEach((s,i)=>{let x=11+i*68;box(x,y,58,.3,navy);label(s,x,y+5,8,true)});
 const pages=doc.getNumberOfPages();
 for(let i=1;i<=pages;i++){doc.setPage(i);box(11,261,194,.4,blue);label((preview?'VISTA PREVIA  /  ':'')+'PILOTO  /  SIN VALIDEZ OPERATIVA',11,267,8,true,blue);label(i+' de '+pages,204,267,8,false,navy,'right')}
-$('pdfTitle').textContent=(preview?'Vista previa · Sin guardar':'Programación · '+(r.confirmada?'Confirmada':'Borrador'))+' · '+fol(r)+' · v'+version;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url+'#view=FitH';$('download').href=url;$('download').download=fol(r)+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
+$('pdfTitle').textContent=(preview?'Vista previa · Sin guardar':'Programación · '+(r.confirmada?'Confirmada':'Borrador'))+' · '+folioPdf+' · v'+version;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url+'#view=FitH';$('download').href=url;$('download').download=(asignada?folioPdf:'Programacion-pendiente')+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
 $('closePdf').onclick=()=>$('visor').close();$('ok').onchange=()=>$('save').disabled=!$('ok').checked;
 let reviewed;
 $('editor').onsubmit=e=>{e.preventDefault();let d=data();if(!d.nombreProgramador)return alert('Escribe tu nombre en Quién programa.');if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||(d.requiereCons==='Sí'&&!d.consumibles.length)||[...d.items,...d.consumibles].some(i=>!i[0]))return alert('Completa los datos, el material adicional y los consumibles.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
