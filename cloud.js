@@ -21,6 +21,14 @@ const PortalCloud = (() => {
   const {data:result,error}=await client.auth.getUser();
   let allowed=false;
   if(!error&&result.user){const query=await client.from('portal_admin').select('user_id').eq('user_id',result.user.id).maybeSingle();allowed=!query.error&&!!query.data;}
+  if(!allowed&&result.user&&!error){
+   const role=await client.rpc('cx_es_programador');
+   if(role.data===true&&generation===authGeneration){
+    document.body.hidden=true;
+    location.replace('artroscopia.html');
+    return false;
+   }
+  }
   if(generation===authGeneration){state.admin=allowed;applyAccess();}
   return allowed;
  }
@@ -93,7 +101,7 @@ const PortalCloud = (() => {
     const fields=new FormData(form);
     const {error}=await client.auth.signInWithPassword({email:String(fields.get('email')).trim(),password:fields.get('password')});
     if(error)throw Error('No se pudo iniciar sesión. Revisa tu correo y contraseña.');
-    if(!await checkAccess()){await client.auth.signOut();throw Error('Esta cuenta no tiene permiso de edición.');}
+    if(!await checkAccess()){if(document.body.hidden)return;await client.auth.signOut();throw Error('Esta cuenta no tiene permiso de edición.');}
     form.reset();dialog.close();toast('Sesión de administrador iniciada');await refresh();
    }catch(error){document.querySelector('#login-error').textContent=error.message;}
    finally{submit.disabled=false;}
