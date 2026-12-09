@@ -72,9 +72,10 @@
 <div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Previsualizar PDF</button></div></form>
 <dialog id="adjuntosCx" aria-labelledby="tituloAdjuntos">
 <h2 id="tituloAdjuntos">Agregar fuera de línea</h2>
-<form id="subirAdjunto"><label>Imagen o PDF (hasta 5 MB)<input type="file" id="archivoCx" accept="application/pdf,image/jpeg,image/png,image/webp" required></label>
-<div class="actions"><button id="guardarAdjunto" class="main">Guardar archivo</button><button type="button" id="cerrarAdjuntos">Cerrar</button></div></form>
-<p id="estadoAdjunto" role="status"></p><ul id="listaAdjuntos"></ul><button type="button" id="reintentarAdjuntos">Sincronizar pendientes</button></dialog>
+<form id="subirAdjunto" hidden><label>Imagen o PDF (hasta 5 MB)<input type="file" id="archivoCx" accept="application/pdf,image/jpeg,image/png,image/webp" required></label>
+<div class="actions"><button id="guardarAdjunto" class="main">Guardar archivo</button></div></form>
+<div id="vistaAdjunto"></div><button type="button" id="cerrarAdjuntos">Cerrar</button>
+<p id="estadoAdjunto" role="status"></p><ul id="listaAdjuntos"></ul><button hidden type="button" id="reintentarAdjuntos">Sincronizar pendientes</button></dialog>
 <dialog id="visor"><strong id="pdfTitle"></strong><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental, el material y los consumibles. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
 <script>
 document.addEventListener('DOMContentLoaded',async()=>{
@@ -363,7 +364,7 @@ room(22);y=Math.max(248,y+16);
 ['Preparó','Verificó','Fecha y hora de revisión'].forEach((s,i)=>{let x=11+i*68;box(x,y,58,.3,navy);label(s,x,y+5,8,true)});
 const pages=doc.getNumberOfPages();
 for(let i=1;i<=pages;i++){doc.setPage(i);box(11,261,194,.4,blue);label((preview?'VISTA PREVIA  /  ':'')+'PILOTO  /  SIN VALIDEZ OPERATIVA',11,267,8,true,blue);label(i+' de '+pages,204,267,8,false,navy,'right')}
-$('pdfTitle').textContent=(preview?'Vista previa · Sin guardar':'Programación · '+(r.confirmada?'Confirmada':'Borrador'))+' · '+folioPdf+' · v'+version;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));document.querySelector('iframe').src=url+'#view=FitH';$('download').href=url;$('download').download=(asignada?folioPdf:'Programacion-pendiente')+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
+$('pdfTitle').textContent=(preview?'Vista previa · Sin guardar':'Programación · '+(r.confirmada?'Confirmada':'Borrador'))+' · '+folioPdf+' · v'+version;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(doc.output('blob'));$('visor').querySelector('iframe').src=url+'#view=FitH';$('download').href=url;$('download').download=(asignada?folioPdf:'Programacion-pendiente')+'-v'+r.version+(preview?'-previa':'')+'.pdf';show('check',preview);$('ok').checked=false;$('save').disabled=true;$('closePdf').textContent=preview?'Regresar y corregir':'Cerrar';$('visor').showModal()}
 $('closePdf').onclick=()=>$('visor').close();$('ok').onchange=()=>$('save').disabled=!$('ok').checked;
 let reviewed;
 $('editor').onsubmit=e=>{e.preventDefault();let d=data();if(!d.nombreProgramador)return alert('Escribe tu nombre en Quién programa.');if(Object.keys(fields).some(k=>!d[k])||(d.extra==='Sí'&&!d.items.length)||(d.requiereCons==='Sí'&&!d.consumibles.length)||[...d.items,...d.consumibles].some(i=>!i[0]))return alert('Completa los datos, el material adicional y los consumibles.');reviewed=JSON.stringify([d,$('motivo').value]);pdf({...current,version:current.version+1,datos:d,cuenta:user.email,registro:Date.now(),motivo:$('motivo').value},true)};
@@ -408,6 +409,23 @@ function base64Archivo(file){
   reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(file);
  });
 }
+const archivosPorFolio=new Map();
+const foliosConsultados=new Set();
+let vistaArchivoUrl,consultaAdjunto=0;
+const camposArchivo='id,folio,nombre,tipo,version';
+async function cargarNombres(){
+ const folios=[...new Set(records.filter(r=>r.confirmada).map(r=>r.folio))];
+ for(let i=0;i<folios.length;i+=80){
+  const bloque=folios.slice(i,i+80);
+  const {data,error}=await db.from('cx_adjuntos').select(camposArchivo).in('folio',bloque);
+  if(error)break;
+  bloque.forEach(f=>foliosConsultados.add(f));
+  data.forEach(a=>archivosPorFolio.set(a.folio,a));
+ }
+ for(const a of await pendientesCx().catch(()=>[])){
+  if(!archivosPorFolio.has(a.folio))archivosPorFolio.set(a.folio,a);
+ }
+}
 async function enviarCola(){
  if(envioEnCurso){await envioEnCurso;return enviarCola();}
  envioEnCurso=(async()=>{
@@ -416,51 +434,71 @@ async function enviarCola(){
    const {usuario,archivo,...meta}=adj;
    const {error}=await db.from('cx_adjuntos').insert({...meta,contenido:await base64Archivo(archivo)});
    if(error&&error.code!=='23505')throw Error(error.code==='42501'?'La cuenta no tiene permiso para adjuntar a este folio.':'No se pudo sincronizar el archivo. Puedes reintentar.');
+   const registro=await db.from('cx_adjuntos').select(camposArchivo).eq('folio',adj.folio).single();
+   if(registro.error)throw Error('No se pudo verificar el archivo guardado.');
+   archivosPorFolio.set(adj.folio,registro.data);
    await cola('delete',adj.id);
+   render();
+   if(registro.data.id!==adj.id&&folioAbierto?.folio===adj.folio)$('estadoAdjunto').textContent='Esta cirugía ya tenía un archivo. Se muestra el que quedó guardado.';
+
   }
  })().finally(()=>{envioEnCurso=null});
  return envioEnCurso;
 }
-function descargarAdjunto(blob,nombre){
- const enlace=document.createElement('a'),url=URL.createObjectURL(blob);
- enlace.href=url;enlace.download=nombre;enlace.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+function limpiarVistaArchivo(){
+ $('vistaAdjunto').replaceChildren();
+ if(vistaArchivoUrl){URL.revokeObjectURL(vistaArchivoUrl);vistaArchivoUrl=null;}
 }
 async function listarAdjuntos(r){
- const local=(await pendientesCx()).filter(x=>x.folio===r.folio);
- let online=[],mensaje='';
+ const turno=++consultaAdjunto;
+ const vigente=()=>folioAbierto===r&&turno===consultaAdjunto;
+ const local=(await pendientesCx().catch(()=>[])).find(x=>x.folio===r.folio);
+ let item=archivosPorFolio.get(r.folio)||local;
+ let consultado=foliosConsultados.has(r.folio);
  if(navigator.onLine){
-  const {data,error}=await db.from('cx_adjuntos').select('id,nombre,tipo,version').eq('folio',r.folio).order('creado',{ascending:false});
-  if(error)mensaje='No se pudo consultar la lista en línea.';else online=data;
- }else mensaje='Sin conexión. Los archivos pendientes se guardan en este dispositivo.';
- if(folioAbierto!==r)return;
- const lista=$('listaAdjuntos');lista.replaceChildren();
- for(const item of [...online,...local.filter(x=>!online.some(y=>y.id===x.id))]){
-  const fila=document.createElement('li'),boton=document.createElement('button');
-  boton.type='button';boton.textContent=item.nombre;
-  boton.onclick=async()=>{
-   try{
-    if(item.archivo)return descargarAdjunto(item.archivo,item.nombre);
-    const {data,error}=await db.from('cx_adjuntos').select('contenido').eq('id',item.id).single();
-    if(error)throw error;
-    descargarAdjunto(new Blob([Uint8Array.from(atob(data.contenido),c=>c.charCodeAt(0))],{type:item.tipo}),item.nombre);
-   }catch{$('estadoAdjunto').textContent='No se pudo descargar el archivo. Revisa la conexión.'}
-  };
-  fila.append(boton,' · v'+item.version+(item.archivo?' · Pendiente de sincronizar':' · Guardado'));lista.append(fila);
+  const {data,error}=await db.from('cx_adjuntos').select(camposArchivo).eq('folio',r.folio).maybeSingle();
+  if(!vigente())return;
+  if(!error){consultado=true;foliosConsultados.add(r.folio);item=data||local;}
  }
- if(!lista.children.length)lista.textContent=mensaje||'Aún no hay archivos adjuntos.';
- else if(mensaje)lista.append(document.createTextNode(mensaje));
+ if(!vigente())return;
+ limpiarVistaArchivo();
+ const lista=$('listaAdjuntos');lista.replaceChildren();
+ show('subirAdjunto',!item&&consultado);
+ show('reintentarAdjuntos',!!item?.archivo);
+ if(!item){
+  $('tituloAdjuntos').textContent='Agregar fuera de línea · '+fol(r);
+  if(!consultado)lista.textContent='Conéctate para comprobar si este folio ya tiene archivo.';
+  return;
+ }
+ archivosPorFolio.set(r.folio,item);render();
+ $('tituloAdjuntos').textContent='Fuera de línea · '+fol(r);
+ const fila=document.createElement('li');fila.textContent=item.nombre+(item.archivo?' · Pendiente de sincronizar':'');lista.append(fila);
+ let blob=item.archivo;
+ if(!blob){
+  const {data,error}=await db.from('cx_adjuntos').select('contenido').eq('id',item.id).single();
+  if(!vigente())return;
+  if(error){$('estadoAdjunto').textContent='Conéctate para ver el archivo guardado.';return;}
+  blob=new Blob([Uint8Array.from(atob(data.contenido),c=>c.charCodeAt(0))],{type:item.tipo});
+ }
+ if(!vigente())return;
+ vistaArchivoUrl=URL.createObjectURL(blob);
+ const pdf=item.tipo==='application/pdf',vista=document.createElement(pdf?'iframe':'img');
+ if(pdf)vista.title=item.nombre;else{vista.alt=item.nombre;vista.style.cssText='display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:auto';}
+ vista.src=vistaArchivoUrl;
+ const enlace=document.createElement('a');enlace.href=vistaArchivoUrl;enlace.download=item.nombre;enlace.textContent='Descargar archivo';enlace.className='btn';
+ $('vistaAdjunto').append(vista,enlace);
 }
 async function abrirAdjuntos(r){
- folioAbierto=r;$('tituloAdjuntos').textContent='Agregar fuera de línea · '+fol(r);
+ folioAbierto=r;show('subirAdjunto',false);show('reintentarAdjuntos',false);limpiarVistaArchivo();$('tituloAdjuntos').textContent='Fuera de línea · '+fol(r);
  $('archivoCx').value='';$('listaAdjuntos').replaceChildren();$('estadoAdjunto').textContent='';
  $('adjuntosCx').showModal();
  try{await listarAdjuntos(r)}catch{$('estadoAdjunto').textContent='No se pudo abrir la lista de archivos.'}
 }
-$('adjuntosCx').onclose=()=>{folioAbierto=null};
+$('adjuntosCx').onclose=()=>{folioAbierto=null;limpiarVistaArchivo()};
 $('cerrarAdjuntos').onclick=()=>$('adjuntosCx').close();
 $('subirAdjunto').onsubmit=async event=>{
  event.preventDefault();const r=folioAbierto,input=$('archivoCx'),file=input.files[0];
- if(!file||!r)return;
+ if(!file||!r||archivosPorFolio.has(r.folio))return;
  const estado=$('estadoAdjunto');
  if(!tiposAdjunto.includes(file.type)||!file.size||file.size>5*1024*1024){estado.textContent='Selecciona un PDF, JPG, PNG o WebP de hasta 5 MB.';return}
  const sig=new Uint8Array(await file.slice(0,12).arrayBuffer()),hex=Array.from(sig,n=>n.toString(16).padStart(2,'0')).join('');
@@ -469,8 +507,9 @@ $('subirAdjunto').onsubmit=async event=>{
  const boton=$('guardarAdjunto');if(boton.disabled)return;boton.disabled=true;
  try{
   await cola('put',{id:crypto.randomUUID(),usuario:user.id,folio:r.folio,version:r.version,nombre:file.name.slice(0,255),tipo:file.type,archivo:file});
+  show('subirAdjunto',false);archivosPorFolio.set(r.folio,{folio:r.folio,nombre:file.name,archivo:file,tipo:file.type});render();
   input.value='';estado.textContent='Guardado en este dispositivo. Pendiente de sincronizar.';
-  if(navigator.onLine){await enviarCola();if(folioAbierto===r)estado.textContent='Archivo procesado. Consulta su estado en la lista.'}
+  if(navigator.onLine){await enviarCola();if(folioAbierto===r&&estado.textContent.startsWith('Guardado en este dispositivo'))estado.textContent='Archivo guardado.'}
  }catch(error){estado.textContent=error.message||'No se pudo guardar el archivo.'}
  finally{boton.disabled=false;if(folioAbierto===r)await listarAdjuntos(r).catch(()=>{});}
 };
@@ -490,11 +529,11 @@ if(!locked(r))btn(r.confirmada?'Corregir':'Continuar',()=>edit(r));btn('Previsua
 if(esAdminCx&&r.confirmada===false){
  const b=document.createElement('button');b.type='button';b.textContent='Borrar cirugía preprogramada';b.style.cssText='color:#a3232c;border-color:#deb0b5;background:#fff7f7';b.onclick=()=>retirar(r,b);a.append(b)
 }
-if(r.confirmada)btn('Agregar fuera de línea',()=>abrirAdjuntos(r));
+if(r.confirmada){const archivo=archivosPorFolio.get(r.folio);btn(archivo?'Ver archivo · '+archivo.nombre:foliosConsultados.has(r.folio)?'Agregar fuera de línea':'Fuera de línea',()=>abrirAdjuntos(r));}
 if(r.version>1||r.confirmada){let h=document.createElement('details');h.innerHTML='<summary>Historial</summary>';for(let prev of records.filter(x=>x.folio===r.folio)){let b=document.createElement('button');b.textContent='v'+prev.version+' · '+stamp(prev.registro)+' · '+prev.cuenta+' · '+(prev.motivo||'Registro');b.onclick=()=>pdf(prev);h.append(b)}a.append(h)}
 $('lista').append(a)}
 if(!records.length)$('lista').textContent='Aún no hay programaciones de prueba.'}
-async function load(){const {data,error}=await db.from('cx_piloto').select('*').is('archivada_en',null).order('registro',{ascending:false});if(error)throw error;records=data;render();show('agenda',true)}
+async function load(){const {data,error}=await db.from('cx_piloto').select('*').is('archivada_en',null).order('registro',{ascending:false});if(error)throw error;records=data;await cargarNombres();render();show('agenda',true)}
 try{db=supabase.createClient('https://iabapmeuipdglxjdwjnz.supabase.co','sb_publishable_0GcsKddGgeWWUBQ-ST21YQ_1K5_ANxR',{auth:{storageKey:'baak-portal-auth'}});user=(await db.auth.getUser()).data.user;
 if(!user){
  show('accesoCx',true);
