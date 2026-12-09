@@ -70,6 +70,11 @@
 <label hidden id="reason">Motivo de la corrección<input maxlength="300" id="motivo"></label>
 <p>Al confirmar, la edición se bloquea para todos cuando falten 12 horas o menos. Si ya estás dentro de ese plazo, el bloqueo será inmediato.</p>
 <div class="actions"><button type="button" id="back">Volver sin guardar</button><button type="button" id="draft">Guardar borrador</button><button class="main">Previsualizar PDF</button></div></form>
+<dialog id="adjuntosCx" aria-labelledby="tituloAdjuntos">
+<h2 id="tituloAdjuntos">Agregar fuera de línea</h2>
+<form id="subirAdjunto"><label>Imagen o PDF (hasta 5 MB)<input type="file" id="archivoCx" accept="application/pdf,image/jpeg,image/png,image/webp" required></label>
+<div class="actions"><button id="guardarAdjunto" class="main">Guardar archivo</button><button type="button" id="cerrarAdjuntos">Cerrar</button></div></form>
+<p id="estadoAdjunto" role="status"></p><ul id="listaAdjuntos"></ul><button type="button" id="reintentarAdjuntos">Sincronizar pendientes</button></dialog>
 <dialog id="visor"><strong id="pdfTitle"></strong><iframe title="Orden de programación"></iframe><div class="actions"><a class="btn" id="download">Descargar PDF</a><button id="closePdf">Volver</button></div><div id="check"><label><input type="checkbox" id="ok"> Revisé los datos, el procedimiento, la lateralidad, el instrumental, el material y los consumibles. Es una prueba con datos ficticios.</label><button class="main" disabled id="save">Confirmar cirugía</button></div></dialog>
 <script>
 document.addEventListener('DOMContentLoaded',async()=>{
@@ -369,6 +374,106 @@ async function retirar(r,b){
  records=records.filter(x=>x.folio!==r.folio);render();
  }catch(e){alert(e.message);b.disabled=false}
 }
+const tiposAdjunto=['application/pdf','image/jpeg','image/png','image/webp'];
+let folioAbierto=null,colaAbierta,envioEnCurso=null;
+function abrirCola(){
+ if(!colaAbierta)colaAbierta=new Promise((resolve,reject)=>{
+  const req=indexedDB.open('baak-adjuntos-cx',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('pendientes',{keyPath:'id'});
+  req.onsuccess=()=>resolve(req.result);
+  req.onerror=()=>reject(req.error);
+ }).catch(error=>{colaAbierta=null;throw error});
+ return colaAbierta;
+}
+async function cola(accion,valor){
+ const base=await abrirCola();
+ return new Promise((resolve,reject)=>{
+  const tx=base.transaction('pendientes',accion==='getAll'?'readonly':'readwrite');
+  const tabla=tx.objectStore('pendientes');
+  const req=accion==='getAll'?tabla.getAll():tabla[accion](valor);
+  tx.oncomplete=()=>resolve(req.result);
+  tx.onabort=tx.onerror=()=>reject(tx.error||req.error);
+ });
+}
+async function pendientesCx(){return (await cola('getAll')).filter(x=>x.usuario===user.id)}
+function base64Archivo(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();reader.onerror=()=>reject(reader.error);
+  reader.onload=()=>resolve(reader.result.split(',')[1]);reader.readAsDataURL(file);
+ });
+}
+async function enviarCola(){
+ if(envioEnCurso){await envioEnCurso;return enviarCola();}
+ envioEnCurso=(async()=>{
+  for(const adj of await pendientesCx()){
+   if(!navigator.onLine)break;
+   const {usuario,archivo,...meta}=adj;
+   const {error}=await db.from('cx_adjuntos').insert({...meta,contenido:await base64Archivo(archivo)});
+   if(error&&error.code!=='23505')throw Error(error.code==='42501'?'La cuenta no tiene permiso para adjuntar a este folio.':'No se pudo sincronizar el archivo. Puedes reintentar.');
+   await cola('delete',adj.id);
+  }
+ })().finally(()=>{envioEnCurso=null});
+ return envioEnCurso;
+}
+function descargarAdjunto(blob,nombre){
+ const enlace=document.createElement('a'),url=URL.createObjectURL(blob);
+ enlace.href=url;enlace.download=nombre;enlace.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+async function listarAdjuntos(r){
+ const local=(await pendientesCx()).filter(x=>x.folio===r.folio);
+ let online=[],mensaje='';
+ if(navigator.onLine){
+  const {data,error}=await db.from('cx_adjuntos').select('id,nombre,tipo,version').eq('folio',r.folio).order('creado',{ascending:false});
+  if(error)mensaje='No se pudo consultar la lista en línea.';else online=data;
+ }else mensaje='Sin conexión. Los archivos pendientes se guardan en este dispositivo.';
+ if(folioAbierto!==r)return;
+ const lista=$('listaAdjuntos');lista.replaceChildren();
+ for(const item of [...online,...local.filter(x=>!online.some(y=>y.id===x.id))]){
+  const fila=document.createElement('li'),boton=document.createElement('button');
+  boton.type='button';boton.textContent=item.nombre;
+  boton.onclick=async()=>{
+   try{
+    if(item.archivo)return descargarAdjunto(item.archivo,item.nombre);
+    const {data,error}=await db.from('cx_adjuntos').select('contenido').eq('id',item.id).single();
+    if(error)throw error;
+    descargarAdjunto(new Blob([Uint8Array.from(atob(data.contenido),c=>c.charCodeAt(0))],{type:item.tipo}),item.nombre);
+   }catch{$('estadoAdjunto').textContent='No se pudo descargar el archivo. Revisa la conexión.'}
+  };
+  fila.append(boton,' · v'+item.version+(item.archivo?' · Pendiente de sincronizar':' · Guardado'));lista.append(fila);
+ }
+ if(!lista.children.length)lista.textContent=mensaje||'Aún no hay archivos adjuntos.';
+ else if(mensaje)lista.append(document.createTextNode(mensaje));
+}
+async function abrirAdjuntos(r){
+ folioAbierto=r;$('tituloAdjuntos').textContent='Agregar fuera de línea · '+fol(r);
+ $('archivoCx').value='';$('listaAdjuntos').replaceChildren();$('estadoAdjunto').textContent='';
+ $('adjuntosCx').showModal();
+ try{await listarAdjuntos(r)}catch{$('estadoAdjunto').textContent='No se pudo abrir la lista de archivos.'}
+}
+$('adjuntosCx').onclose=()=>{folioAbierto=null};
+$('cerrarAdjuntos').onclick=()=>$('adjuntosCx').close();
+$('subirAdjunto').onsubmit=async event=>{
+ event.preventDefault();const r=folioAbierto,input=$('archivoCx'),file=input.files[0];
+ if(!file||!r)return;
+ const estado=$('estadoAdjunto');
+ if(!tiposAdjunto.includes(file.type)||!file.size||file.size>5*1024*1024){estado.textContent='Selecciona un PDF, JPG, PNG o WebP de hasta 5 MB.';return}
+ const sig=new Uint8Array(await file.slice(0,12).arrayBuffer()),hex=Array.from(sig,n=>n.toString(16).padStart(2,'0')).join('');
+ const firma={'application/pdf':'255044462d','image/jpeg':'ffd8ff','image/png':'89504e470d0a1a0a','image/webp':'52494646'};
+ if(!hex.startsWith(firma[file.type])||(file.type==='image/webp'&&hex.slice(16,24)!=='57454250')){estado.textContent='El contenido no corresponde al formato seleccionado.';return}
+ const boton=$('guardarAdjunto');if(boton.disabled)return;boton.disabled=true;
+ try{
+  await cola('put',{id:crypto.randomUUID(),usuario:user.id,folio:r.folio,version:r.version,nombre:file.name.slice(0,255),tipo:file.type,archivo:file});
+  input.value='';estado.textContent='Guardado en este dispositivo. Pendiente de sincronizar.';
+  if(navigator.onLine){await enviarCola();if(folioAbierto===r)estado.textContent='Archivo procesado. Consulta su estado en la lista.'}
+ }catch(error){estado.textContent=error.message||'No se pudo guardar el archivo.'}
+ finally{boton.disabled=false;if(folioAbierto===r)await listarAdjuntos(r).catch(()=>{});}
+};
+async function reintentarAdjuntos(){
+ try{await enviarCola();if(folioAbierto)await listarAdjuntos(folioAbierto)}
+ catch(error){if(folioAbierto)$('estadoAdjunto').textContent=error.message}
+}
+$('reintentarAdjuntos').onclick=reintentarAdjuntos;
+
 function render(){
 $('lista').replaceChildren();let seen=new Set();
 for(let r of records){if(seen.has(r.folio))continue;seen.add(r.folio);
@@ -379,7 +484,8 @@ if(!locked(r))btn(r.confirmada?'Corregir':'Continuar',()=>edit(r));btn('Previsua
 if(esAdminCx&&r.confirmada===false){
  const b=document.createElement('button');b.type='button';b.textContent='Borrar cirugía preprogramada';b.style.cssText='color:#a3232c;border-color:#deb0b5;background:#fff7f7';b.onclick=()=>retirar(r,b);a.append(b)
 }
-if(r.version>1){let h=document.createElement('details');h.innerHTML='<summary>Historial</summary>';for(let prev of records.filter(x=>x.folio===r.folio)){let b=document.createElement('button');b.textContent='v'+prev.version+' · '+stamp(prev.registro)+' · '+prev.cuenta+' · '+(prev.motivo||'Registro');b.onclick=()=>pdf(prev);h.append(b)}a.append(h)}
+if(r.confirmada)btn('Agregar fuera de línea',()=>abrirAdjuntos(r));
+if(r.version>1||r.confirmada){let h=document.createElement('details');h.innerHTML='<summary>Historial</summary>';for(let prev of records.filter(x=>x.folio===r.folio)){let b=document.createElement('button');b.textContent='v'+prev.version+' · '+stamp(prev.registro)+' · '+prev.cuenta+' · '+(prev.motivo||'Registro');b.onclick=()=>pdf(prev);h.append(b)}a.append(h)}
 $('lista').append(a)}
 if(!records.length)$('lista').textContent='Aún no hay programaciones de prueba.'}
 async function load(){const {data,error}=await db.from('cx_piloto').select('*').is('archivada_en',null).order('registro',{ascending:false});if(error)throw error;records=data;render();show('agenda',true)}
@@ -437,6 +543,6 @@ else {
  if(error)throw error;
  if(!permitido)return msg('Esta cuenta no tiene acceso a programación.');
 }
-db.auth.onAuthStateChange((event,s)=>{if(!s||s.user.id!==user.id)location.reload()});msg('Sesión de '+user.email);await load();setInterval(render,30000)}catch(e){msg('No se pudo abrir la agenda. '+e.message)}
+db.auth.onAuthStateChange((event,s)=>{if(!s||s.user.id!==user.id)location.reload()});msg('Sesión de '+user.email);await load();window.addEventListener('online',reintentarAdjuntos);reintentarAdjuntos();setInterval(render,30000)}catch(e){msg('No se pudo abrir la agenda. '+e.message)}
 });
 </script></html>
