@@ -58,7 +58,7 @@ async function buildServicePDF(fields, photos, signature, header) {
       widths.forEach((w,i)=>{
         page.drawRectangle({x,y:y-18,width:w,height:18,color:navy});
         page.drawText(labels[i],{x:x+5,y:y-13,size:10,font:bold,color:white});
-        page.drawRectangle({x,y:y-18-height,width:w,height,borderWidth:0.6});
+        page.drawRectangle({x,y:y-18-height,width:w,height,color:white,borderColor:rgb(0,0,0),borderWidth:0.6});
         blocks[i].slice(offset,offset+count).forEach((s,j)=>page.drawText(s,{x:x+5,y:y-33-j*14,size:10,font:normal}));
         x+=w;
       });
@@ -77,7 +77,7 @@ async function buildServicePDF(fields, photos, signature, header) {
     for(let j=0;j<2;j++){
       const pic=await pdf.embedJpg(photos[2*i+j]);
       const box=pic.scaleToFit(259,133),x=36+270*j;
-      page.drawRectangle({x,y:y-160,width:270,height:142,borderWidth:0.5});
+      page.drawRectangle({x,y:y-160,width:270,height:142,color:white,borderColor:rgb(0,0,0),borderWidth:0.5});
       page.drawImage(pic,{x:x+(270-box.width)/2,y:y-160+(142-box.height)/2,...box});
     }
     y-=166;
