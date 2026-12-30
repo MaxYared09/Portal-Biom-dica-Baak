@@ -118,5 +118,11 @@ const PortalCloud = (() => {
    window.addEventListener('focus',()=>{refresh();checkAccess().catch(()=>{state.admin=false;applyAccess();});});
   }catch(error){message('No se pudo conectar al portal. Actualiza la página para reintentar.');}
  }
- return Object.assign(state,{snapshot,restore,assertAdmin,refresh,commit,putFile,getFile,backup,start});
+ async function saveServiceOrder(assetId,meta,file){
+  assertAdmin();
+  const encoded=await encode(file);
+  const {error}=await client.rpc('baak_guardar_orden',{p_asset:assetId,p_doc:meta,p_pdf:encoded.split(',')[1]});
+  if(error)throw Error('No se confirmó el guardado de la orden. '+error.message);
+ }
+ return Object.assign(state,{saveServiceOrder,snapshot,restore,assertAdmin,refresh,commit,putFile,getFile,backup,start});
 })();
